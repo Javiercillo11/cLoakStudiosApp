@@ -75,6 +75,8 @@ interface Props {
   notes: Note[]
   notesError: string | null
   onStatusChange: (status: ProjectStatus) => void
+  /** Si se pasa (proyecto "Nuevo"), el badge de estado abre el popup de aceptar/rechazar */
+  onDecide?: () => void
   onTogglePaid: (milestones: PaymentMilestone[]) => Promise<void>
   onNoteSave: (id: string, values: Partial<Note>) => Promise<void>
   onNoteDelete: (n: Note) => void
@@ -104,7 +106,7 @@ function ProjectLink({ href, icon, label }: { href: string; icon: ReactNode; lab
   )
 }
 
-export function ProjectDetail({ project: p, serviceById, packageById, notes, notesError, onStatusChange, onTogglePaid, onNoteSave, onNoteDelete, onEdit }: Props) {
+export function ProjectDetail({ project: p, serviceById, packageById, notes, notesError, onStatusChange, onDecide, onTogglePaid, onNoteSave, onNoteDelete, onEdit }: Props) {
   const milestones = p.payment_milestones ?? []
   /** Nota abierta en grande (móvil) */
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
@@ -134,7 +136,7 @@ export function ProjectDetail({ project: p, serviceById, packageById, notes, not
           </div>
           <div>
             <dt className="eyebrow mb-1.5">Estado</dt>
-            <dd><StatusMenu value={p.status} label={`Estado de ${p.business_name?.trim() || p.client_name}`} onChange={onStatusChange} /></dd>
+            <dd><StatusMenu value={p.status} label={`Estado de ${p.business_name?.trim() || p.client_name}`} onChange={onStatusChange} onTriggerClick={onDecide} /></dd>
           </div>
           <div>
             <dt className="eyebrow mb-1">Alta</dt>

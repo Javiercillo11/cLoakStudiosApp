@@ -173,7 +173,7 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
           <label id="pf-github" htmlFor="pf-token" className="mb-1 flex items-center gap-2 text-sm font-semibold">
             <Github size={16} className="text-violet-soft" /> Token de GitHub
           </label>
-          <p className="mb-3 text-xs text-muted">De momento solo se guarda; más adelante se usará para conectar con tus repositorios. Solo tú puedes leerlo.</p>
+          <p className="mb-3 text-xs text-muted">Se usa para crear el repositorio privado al aceptar un proyecto nuevo. Necesita el scope «repo» (token clásico) o el permiso «Administration: write» (fine-grained). Solo tú puedes leerlo.</p>
           <div className="relative">
             <input id="pf-token" type={showToken ? 'text' : 'password'} className="input pr-11 font-mono" autoComplete="off"
               spellCheck={false} autoCapitalize="off" maxLength={255} placeholder="github_pat_…" value={token}

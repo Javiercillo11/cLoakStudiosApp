@@ -15,6 +15,8 @@ import { Dropdown } from '../components/Dropdown'
 import { ClampedText } from '../components/ClampedText'
 import { ProjectForm } from '../components/ProjectForm'
 import { DeleteProjectDialog } from '../components/DeleteProjectDialog'
+import { AcceptProjectDialog } from '../components/AcceptProjectDialog'
+import { acceptProject } from '../lib/github'
 import { supabase } from '../lib/supabase'
 import { ProjectDetail, ProjectItems, hasItems } from '../components/ProjectDetail'
 
@@ -63,6 +65,7 @@ export function Projects() {
   const [toDelete, setToDelete] = useState<Project | null>(null)
   const [viewingId, setViewingId] = useState<string | null>(null)
   const [noteToDelete, setNoteToDelete] = useState<Note | null>(null)
+  const [accepting, setAccepting] = useState<Project | null>(null)
   const viewing = projects.rows.find((p) => p.id === viewingId) ?? null
   const viewingNotes = viewing ? notes.rows.filter((n) => n.project_id === viewing.id) : []
 
@@ -91,15 +94,19 @@ export function Projects() {
    * Borra el proyecto con todo lo suyo: ficheros (Storage), notas y, por cascada en BD,
    * los metadatos de los adjuntos y la relación con servicios.
    */
+  const removeProject = async (p: Project) => {
+    await removeAttachmentsFor({ kind: 'project', id: p.id })
+    const del = await supabase.from('notes').delete().eq('project_id', p.id)
+    if (del.error) throw new Error(del.error.message)
+    await projects.remove(p.id)
+    await notes.reload()
+    setViewingId(null)
+  }
+
   const deleteProject = async (p: Project) => {
     try {
-      await removeAttachmentsFor({ kind: 'project', id: p.id })
-      const del = await supabase.from('notes').delete().eq('project_id', p.id)
-      if (del.error) throw new Error(del.error.message)
-      await projects.remove(p.id)
-      await notes.reload()
+      await removeProject(p)
       setToDelete(null)
-      setViewingId(null)
       setDeleteError(null)
     } catch (err) {
       setDeleteError((err as Error).message)
@@ -107,6 +114,9 @@ export function Projects() {
   }
 
   const changeStatus = (p: Project, status: ProjectStatus) => projects.update(p.id, { status })
+
+  /** Un proyecto "Nuevo" no cambia de estado con el menú: se acepta o rechaza en un popup */
+  const decide = (p: Project) => (p.status === 'nuevo' ? () => setAccepting(p) : undefined)
 
   return (
     <>
@@ -170,7 +180,7 @@ export function Projects() {
               <div className="mt-auto pt-3"><div className="flex items-center justify-between gap-2 border-t border-white/5 pt-3">
                 <div className="relative z-10 flex items-center gap-3">
                   <StatusMenu variant="plain" value={p.status} label={`Estado de ${projectName(p)}`}
-                    onChange={(status) => changeStatus(p, status)} />
+                    onChange={(status) => changeStatus(p, status)} onTriggerClick={decide(p)} />
                   <span className="font-mono text-xs text-muted">{formatDate(p.created_at)}</span>
                 </div>
                 <div className="relative z-10 -mr-2 flex">
@@ -228,7 +238,7 @@ export function Projects() {
                   <td className="px-3 py-3"><PaidProgress project={p} compact /></td>
                   <td className="px-4 py-3">
                     <StatusMenu variant="plain" value={p.status} label={`Estado de ${projectName(p)}`}
-                      onChange={(status) => changeStatus(p, status)} />
+                      onChange={(status) => changeStatus(p, status)} onTriggerClick={decide(p)} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted">{formatDate(p.created_at)}</td>
                   <td className="px-4 py-3">
@@ -252,7 +262,7 @@ export function Projects() {
       <Modal open={!!viewing} title={viewing ? projectName(viewing) : ''} onClose={() => setViewingId(null)}>
         {viewing && (
           <ProjectDetail project={viewing} serviceById={serviceById} packageById={packageById} notes={viewingNotes} notesError={notes.error}
-            onStatusChange={(status) => changeStatus(viewing, status)}
+            onStatusChange={(status) => changeStatus(viewing, status)} onDecide={decide(viewing)}
             onTogglePaid={(payment_milestones) => projects.update(viewing.id, { payment_milestones })}
             onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete}
             onEdit={() => openEdit(viewing)} />
@@ -268,6 +278,10 @@ export function Projects() {
         details={toDelete ? deleteDetails(notes.rows.filter((n) => n.project_id === toDelete.id).length) : ''}
         onCancel={() => { setToDelete(null); setDeleteError(null) }}
         onConfirm={async () => { if (toDelete) await deleteProject(toDelete) }} />
+
+      <AcceptProjectDialog project={accepting} onClose={() => setAccepting(null)}
+        onAccept={async (p, repoName) => { await acceptProject(p, repoName); await projects.reload() }}
+        onReject={removeProject} />
     </>
   )
 }

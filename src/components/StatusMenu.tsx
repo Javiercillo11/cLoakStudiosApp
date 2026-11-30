@@ -9,13 +9,15 @@ interface Props {
   label: string
   /** 'badge' (por defecto): píldora con fondo de color. 'plain': sin fondo, texto neutro y solo el icono en color (listados). */
   variant?: 'badge' | 'plain'
+  /** Si se pasa, pulsar el badge llama a esto en vez de abrir el menú (p. ej. aceptar/rechazar un proyecto nuevo) */
+  onTriggerClick?: () => void
 }
 
 /**
  * Badge de estado que despliega un menú propio (sustituye al <select> nativo).
  * El menú se posiciona en `fixed` para no quedar recortado por el scroll de la tabla.
  */
-export function StatusMenu({ value, onChange, label, variant = 'badge' }: Props) {
+export function StatusMenu({ value, onChange, label, variant = 'badge', onTriggerClick }: Props) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const [active, setActive] = useState(0)
@@ -62,6 +64,7 @@ export function StatusMenu({ value, onChange, label, variant = 'badge' }: Props)
   }, [open])
 
   const toggle = () => {
+    if (onTriggerClick) return onTriggerClick()
     setActive(Math.max(0, STATUSES.indexOf(value)))
     setOpen((o) => !o)
   }
@@ -96,7 +99,7 @@ export function StatusMenu({ value, onChange, label, variant = 'badge' }: Props)
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' && !open) { e.preventDefault(); toggle() }
         }}
-        aria-haspopup="menu"
+        aria-haspopup={onTriggerClick ? 'dialog' : 'menu'}
         aria-expanded={open}
         aria-label={label}
         className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1.5 pl-2.5 pr-2 text-xs sm:py-1 font-medium ring-1 ring-inset ring-transparent transition hover:ring-white/15 focus-visible:outline-none focus-visible:ring-violet ${
