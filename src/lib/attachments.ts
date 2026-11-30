@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Attachment } from './types'
+import type { Attachment, DocFolder } from './types'
 
 /**
  * Ficheros adjuntos (proyectos y secciones de Documentación).
@@ -95,7 +95,7 @@ export async function listAttachments(owner: Owner) {
 }
 
 /** Sube el fichero a Storage y crea sus metadatos. Si falla lo segundo, borra el fichero subido. */
-export async function uploadAttachment(owner: Owner, file: File): Promise<Attachment> {
+export async function uploadAttachment(owner: Owner, file: File, folderId: string | null = null): Promise<Attachment> {
   const check = validateFile(file)
   if (!check.ok) throw new Error(check.error)
   const uid = await currentUserId()
@@ -114,6 +114,8 @@ export async function uploadAttachment(owner: Owner, file: File): Promise<Attach
       storage_path: path,
       mime_type: check.mime,
       size: file.size,
+      // Solo se envía si hay carpeta: así se puede subir aunque falte la migración 010
+      ...(folderId && owner.kind === 'section' ? { folder_id: folderId } : {}),
     })
     .select('*')
     .single()
@@ -183,3 +185,52 @@ export async function storageUsedBytes() {
 const envQuota = Number((import.meta.env?.VITE_STORAGE_QUOTA_MB as string | undefined) ?? '')
 export const STORAGE_QUOTA_BYTES = (envQuota > 0 ? envQuota : 1024) * 1024 * 1024
 export const STORAGE_WARN_RATIO = 0.8
+
+// ───────────── Carpetas de las secciones de Documentación (un nivel) ─────────────
+
+export async function listFolders(sectionId: string) {
+  const { data, error } = await supabase
+    .from('doc_folders')
+    .select('*')
+    .eq('section_id', sectionId)
+    .order('name', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as DocFolder[]
+}
+
+/** Nombre de carpeta: sin espacios sobrantes, 1–80 caracteres */
+export function validateFolderName(name: string, existing: DocFolder[], exceptId?: string): string | null {
+  const n = name.trim().replace(/\s+/g, ' ')
+  if (!n) return 'Escribe un nombre.'
+  if (n.length > 80) return 'Máximo 80 caracteres.'
+  if (existing.some((f) => f.id !== exceptId && f.name.toLocaleLowerCase('es') === n.toLocaleLowerCase('es')))
+    return 'Ya hay una carpeta con ese nombre.'
+  return null
+}
+
+export async function createFolder(sectionId: string, name: string) {
+  const { data, error } = await supabase
+    .from('doc_folders')
+    .insert({ section_id: sectionId, name: name.trim().replace(/\s+/g, ' ') })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as DocFolder
+}
+
+export async function renameFolder(id: string, name: string) {
+  const { error } = await supabase.from('doc_folders').update({ name: name.trim().replace(/\s+/g, ' ') }).eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+/** Borra la carpeta; sus ficheros vuelven a la raíz de la sección (ON DELETE SET NULL). */
+export async function deleteFolder(id: string) {
+  const { error } = await supabase.from('doc_folders').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+/** Mueve un fichero a otra carpeta (null = raíz). El fichero en Storage no se toca. */
+export async function moveAttachment(id: string, folderId: string | null) {
+  const { error } = await supabase.from('attachments').update({ folder_id: folderId }).eq('id', id)
+  if (error) throw new Error(error.message)
+}

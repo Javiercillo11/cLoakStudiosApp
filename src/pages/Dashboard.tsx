@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, HardDrive, Inbox } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Inbox } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTable } from '../hooks/useTable'
 import { useNewLeadsCount } from '../hooks/useLeads'
 import { STATUSES, STATUS_LABEL, type Project, type Service } from '../lib/types'
-import { formatBytes, formatDate, formatEUR, formatPct } from '../lib/format'
+import { formatBytes, formatDate, formatEUR } from '../lib/format'
 import { STORAGE_QUOTA_BYTES, STORAGE_WARN_RATIO, storageUsedBytes } from '../lib/attachments'
 import { PageHeader } from '../components/PageHeader'
 import { StateMessage } from '../components/StateMessage'
@@ -46,7 +46,7 @@ function StorageWarning({ used }: { used: number | null }) {
           <div className={critical ? 'h-full bg-danger' : 'h-full bg-[#F59E0B]'} style={{ width: `${pct}%` }} />
         </div>
       </div>
-      <Link to="/documentacion" className="btn-ghost shrink-0 self-start sm:self-center">Revisar ficheros <ArrowRight size={16} /></Link>
+      <Link to="/administracion" className="btn-ghost shrink-0 self-start sm:self-center">Ver uso <ArrowRight size={16} /></Link>
     </section>
   )
 }
@@ -56,7 +56,7 @@ function NewLeadsCard({ count }: { count: number | null }) {
   if (count === null) return null
   const any = count > 0
   return (
-    <Link to="/solicitudes" aria-labelledby="new-leads"
+    <Link to="/proyectos/solicitudes" aria-labelledby="new-leads"
       className={`card group flex items-center gap-3 p-4 transition-colors hover:border-violet/40 sm:gap-4 sm:p-5 ${
         any ? 'border-[#EAB308]/40 bg-[#EAB308]/[0.06]' : ''}`}>
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-control ${any ? 'bg-[#EAB308]/15 text-[#FDE047]' : 'bg-violet/15 text-violet-soft'}`}>
@@ -73,54 +73,18 @@ function NewLeadsCard({ count }: { count: number | null }) {
   )
 }
 
-const mbFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions)
-const toMB = (bytes: number) => mbFmt.format(bytes / 1024 / 1024)
-
-/** Uso del almacenamiento de ficheros: % de la cuota y MB usados */
-function StorageCard({ used, error }: { used: number | null; error: boolean }) {
-  const ratio = used === null ? 0 : used / STORAGE_QUOTA_BYTES
-  const pct = Math.min(100, ratio * 100)
-  const tone = ratio >= 0.95 ? 'bg-danger' : ratio >= STORAGE_WARN_RATIO ? 'bg-[#F59E0B]' : 'bg-violet'
-  return (
-    <section className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5" aria-labelledby="storage-usage">
-      <div className="flex items-center gap-3 sm:w-56 sm:shrink-0">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-violet/15 text-violet-soft">
-          <HardDrive size={17} aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <h2 id="storage-usage" className="eyebrow">Almacenamiento</h2>
-          <p className="font-display text-xl font-semibold tracking-tight">
-            {error ? '—' : used === null ? '…' : formatPct(pct < 10 ? Math.round(pct * 10) / 10 : Math.round(pct))}
-          </p>
-        </div>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Uso del almacenamiento"
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-          <div className={`h-full rounded-full transition-[width] ${tone}`} style={{ width: `${used ? Math.max(pct, 0.5) : 0}%` }} />
-        </div>
-        <p className="mt-2 text-sm text-muted">
-          {error ? 'No se pudo calcular el uso del almacenamiento.' : (
-            <><span className="font-mono text-ghost">{used === null ? '…' : toMB(used)} MB</span> usados de {toMB(STORAGE_QUOTA_BYTES)} MB en ficheros adjuntos</>
-          )}
-        </p>
-      </div>
-    </section>
-  )
-}
 
 const monthFmt = new Intl.DateTimeFormat('es-ES', { month: 'short' })
 
 export function Dashboard() {
-  const projects = useTable<Project>('projects', '*, project_services(service_id)')
+  const projects = useTable<Project>('projects', '*, project_services(service_id), project_packages(package_id)')
   const services = useTable<Service>('services')
   const [storageUsed, setStorageUsed] = useState<number | null>(null)
-  const [storageError, setStorageError] = useState(false)
   useEffect(() => {
     let alive = true
     storageUsedBytes()
       .then((n) => { if (alive) setStorageUsed(n) })
-      .catch(() => { if (alive) setStorageError(true) })
+      .catch(() => { /* el aviso solo se muestra si se pudo calcular */ })
     return () => { alive = false }
   }, [])
 
@@ -174,8 +138,6 @@ export function Dashboard() {
             <Kpi label="Pipeline" value={formatEUR(stats.pipeline)} hint="Nuevos + en desarrollo" />
             <Kpi label="Servicios" value={services.rows.length} hint={`Precio medio ${formatEUR(stats.avgTicket)}`} />
           </section>
-
-          <StorageCard used={storageUsed} error={storageError} />
 
           <div className="grid gap-4 sm:gap-6 lg:grid-cols-5">
             <section className="card p-5 lg:col-span-2" aria-labelledby="by-status">

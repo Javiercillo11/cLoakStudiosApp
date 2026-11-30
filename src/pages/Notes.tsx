@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { Briefcase, ChevronDown, Plus, StickyNote } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import type React from 'react'
+import { Briefcase, ChevronDown, Plus, StickyNote, UserRound } from 'lucide-react'
 import { useTable } from '../hooks/useTable'
 import type { Note, NoteColor, Project } from '../lib/types'
 import { NOTE_COLORS } from '../lib/noteColors'
@@ -79,7 +80,68 @@ function NewNoteDialog({ open, projects, onClose, onCreate }: {
   )
 }
 
-const COLLAPSED_KEY = 'cloak-notes-collapsed'
+const OPEN_KEY = 'cloak-notes-open'
+
+interface Group { key: string; title: string; subtitle?: string; notes: Note[] }
+
+/** Grupo plegable de notas. Empieza cerrado; el contenido se anima al abrir. */
+function NoteGroup({ group: g, open, onToggle, icon, onSave, onDelete }: {
+  group: Group
+  open: boolean
+  onToggle: () => void
+  icon: React.ReactNode
+  onSave: (id: string, v: Partial<Note>) => Promise<void>
+  onDelete: (id: string) => Promise<void>
+}) {
+  // Las notas se montan al abrir el grupo por primera vez y se quedan montadas (así el cierre también se anima)
+  const [mounted, setMounted] = useState(open)
+  useEffect(() => { if (open) setMounted(true) }, [open])
+  return (
+    <section aria-labelledby={`notes-${g.key}`} className="rounded-card border border-white/5 bg-carbon/40">
+      <h3>
+        <button type="button" id={`notes-${g.key}`} onClick={onToggle}
+          aria-expanded={open} aria-controls={`notes-list-${g.key}`}
+          className="flex w-full items-center gap-3 rounded-card px-3 py-2.5 text-left transition-colors hover:bg-white/[0.03] sm:px-4">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-violet/15 text-violet-soft">{icon}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-base font-semibold">{g.title}</span>
+            {g.subtitle && <span className="block truncate text-xs font-normal text-muted">{g.subtitle}</span>}
+          </span>
+          <span className="shrink-0 font-mono text-xs text-muted">{g.notes.length}</span>
+          <ChevronDown size={18} aria-hidden
+            className={`shrink-0 text-muted transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h3>
+      <div id={`notes-list-${g.key}`} role="region" aria-labelledby={`notes-${g.key}`}
+        {...(open ? {} : { inert: '' })}
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+        <div className="min-h-0 overflow-hidden">
+          {/* Solo se montan las notas de grupos abiertos alguna vez: con muchas notas, la pantalla carga más rápido */}
+          {mounted && (
+            <div className="grid gap-4 border-t border-white/5 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              {g.notes.map((n) => (
+                <NoteCard key={n.id} note={n} onSave={(v) => onSave(n.id, v)} onDelete={() => onDelete(n.id)} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Category({ id, title, icon, count, children }: { id: string; title: string; icon: React.ReactNode; count: number; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-3 flex items-center gap-2 border-b border-white/5 pb-2 text-lg font-semibold">
+        <span className="text-violet-soft">{icon}</span> {title}
+        <span className="font-mono text-xs font-normal text-muted">{count}</span>
+      </h2>
+      {children}
+    </section>
+  )
+}
 
 export function Notes() {
   const { rows, loading, error, insert, update, remove } = useTable<Note>('notes')
@@ -87,22 +149,22 @@ export function Notes() {
   const projectById = useMemo(() => new Map(projects.rows.map((p) => [p.id, p])), [projects.rows])
   const [creating, setCreating] = useState(false)
 
-  // Grupos minimizados (se recuerdan en este navegador)
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
-    try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[]) } catch { return new Set() }
+  // Grupos abiertos (por defecto todos cerrados; se recuerda en este navegador)
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]) } catch { return new Set() }
   })
   const toggleGroup = (key: string) =>
-    setCollapsed((cur) => {
+    setOpenGroups((cur) => {
       const next = new Set(cur)
       if (next.has(key)) next.delete(key)
       else next.add(key)
-      try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next])) } catch { /* sin almacenamiento */ }
+      try { localStorage.setItem(OPEN_KEY, JSON.stringify([...next])) } catch { /* sin almacenamiento */ }
       return next
     })
 
-  // Grupos: un bloque por proyecto (el de la nota más reciente primero) y al final las notas libres.
+  // Personales: notas sin proyecto. Clientes: un grupo por proyecto (el de la nota más reciente primero).
   // Las notas ya vienen ordenadas por fecha descendente.
-  const groups = useMemo(() => {
+  const { personal, clients } = useMemo(() => {
     const byProject = new Map<string, Note[]>()
     const free: Note[] = []
     for (const n of rows) {
@@ -112,13 +174,16 @@ export function Notes() {
         byProject.set(n.project_id, list)
       } else free.push(n)
     }
-    const out = [...byProject].map(([id, notes]) => {
+    const clients: Group[] = [...byProject].map(([id, notes]) => {
       const p = projectById.get(id)!
-      return { key: id, title: p.client_name, subtitle: p.business_name, free: false, notes }
+      return { key: id, title: p.business_name?.trim() || p.client_name, subtitle: p.business_name?.trim() ? p.client_name : undefined, notes }
     })
-    if (free.length) out.push({ key: 'free', title: 'Notas libres', subtitle: 'Sin proyecto asociado', free: true, notes: free })
-    return out
+    const personal: Group = { key: 'free', title: 'Mis notas', subtitle: 'Sin proyecto asociado', notes: free }
+    return { personal, clients }
   }, [rows, projectById])
+
+  const clientCount = clients.reduce((n, g) => n + g.notes.length, 0)
+  const save = (id: string, v: Partial<Note>) => update(id, v)
 
   return (
     <>
@@ -131,35 +196,28 @@ export function Notes() {
       ) : rows.length === 0 ? (
         <StateMessage title="Sin notas">Apunta ideas, tareas o recordatorios rápidos.</StateMessage>
       ) : (
-        <div className="flex flex-col gap-8">
-          {groups.map((g) => (
-            <section key={g.key} aria-labelledby={`notes-${g.key}`}>
-              <header className={`flex items-center gap-3 border-b border-white/5 pb-2 ${collapsed.has(g.key) ? '' : 'mb-3'}`}>
-                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-control ${g.free ? 'bg-white/5 text-muted' : 'bg-violet/15 text-violet-soft'}`}>
-                  {g.free ? <StickyNote size={16} /> : <Briefcase size={16} />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h2 id={`notes-${g.key}`} className="truncate text-base font-semibold">{g.title}</h2>
-                  {g.subtitle && <p className="truncate text-xs text-muted">{g.subtitle}</p>}
-                </div>
-                <span className="shrink-0 font-mono text-xs text-muted">{g.notes.length}</span>
-                <button type="button" onClick={() => toggleGroup(g.key)}
-                  aria-expanded={!collapsed.has(g.key)} aria-controls={`notes-list-${g.key}`}
-                  aria-label={`${collapsed.has(g.key) ? 'Mostrar' : 'Ocultar'} notas de ${g.title}`}
-                  title={collapsed.has(g.key) ? 'Mostrar notas' : 'Ocultar notas'}
-                  className="btn-icon -mr-2 shrink-0">
-                  <ChevronDown size={18} className={`transition-transform ${collapsed.has(g.key) ? '-rotate-90' : ''}`} />
-                </button>
-              </header>
-              {/* la clase "grid" anularía el atributo hidden, así que se usa display condicional */}
-              <div id={`notes-list-${g.key}`}
-                className={`${collapsed.has(g.key) ? 'hidden' : 'grid'} gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5`}>
-                {g.notes.map((n) => (
-                  <NoteCard key={n.id} note={n} onSave={(v) => update(n.id, v)} onDelete={() => remove(n.id)} />
+        <div className="flex flex-col gap-10">
+          <Category id="notes-personal" title="Personales" icon={<UserRound size={18} />} count={personal.notes.length}>
+            {personal.notes.length === 0 ? (
+              <p className="text-sm text-muted">No tienes notas personales. Crea una sin asociarla a ningún proyecto.</p>
+            ) : (
+              <NoteGroup group={personal} open={openGroups.has(personal.key)} onToggle={() => toggleGroup(personal.key)}
+                icon={<StickyNote size={16} />} onSave={save} onDelete={remove} />
+            )}
+          </Category>
+
+          <Category id="notes-clients" title="Clientes" icon={<Briefcase size={18} />} count={clientCount}>
+            {clients.length === 0 ? (
+              <p className="text-sm text-muted">Ningún proyecto tiene notas todavía.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {clients.map((g) => (
+                  <NoteGroup key={g.key} group={g} open={openGroups.has(g.key)} onToggle={() => toggleGroup(g.key)}
+                    icon={<Briefcase size={16} />} onSave={save} onDelete={remove} />
                 ))}
               </div>
-            </section>
-          ))}
+            )}
+          </Category>
         </div>
       )}
 

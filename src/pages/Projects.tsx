@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Layers, Plus, Search, Trash2 } from 'lucide-react'
 import { useTable } from '../hooks/useTable'
-import { STATUSES, STATUS_LABEL, type Note, type Project, type ProjectStatus, type Service } from '../lib/types'
+import { STATUSES, STATUS_LABEL, type Note, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
 import { removeAttachmentsFor } from '../lib/attachments'
 import { formatDate, formatEUR, formatPct } from '../lib/format'
 import { paymentSummary } from '../lib/milestones'
-import { PageHeader } from '../components/PageHeader'
+import { ProjectsHeader } from '../components/ProjectsTabs'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StateMessage } from '../components/StateMessage'
@@ -16,7 +16,7 @@ import { ClampedText } from '../components/ClampedText'
 import { ProjectForm } from '../components/ProjectForm'
 import { DeleteProjectDialog } from '../components/DeleteProjectDialog'
 import { supabase } from '../lib/supabase'
-import { ProjectDetail, ServiceChip } from '../components/ProjectDetail'
+import { ProjectDetail, ProjectItems, hasItems } from '../components/ProjectDetail'
 
 /** % cobrado según los hitos de pago marcados como pagados */
 function PaidProgress({ project, compact = false }: { project: Project; compact?: boolean }) {
@@ -42,10 +42,12 @@ const deleteDetails = (notes: number) =>
   `${notes === 0 ? 'sus notas' : notes === 1 ? 'su nota' : `sus ${notes} notas`}, sus ficheros adjuntos y sus condiciones de pago`
 
 export function Projects() {
-  const projects = useTable<Project>('projects', '*, project_services(service_id)')
+  const projects = useTable<Project>('projects', '*, project_services(service_id), project_packages(package_id)')
   const services = useTable<Service>('services')
   const notes = useTable<Note>('notes')
+  const packages = useTable<ServicePackage>('service_packages', '*, package_services(service_id)')
   const serviceById = useMemo(() => new Map(services.rows.map((s) => [s.id, s])), [services.rows])
+  const packageById = useMemo(() => new Map(packages.rows.map((p) => [p.id, p])), [packages.rows])
   /** Precio total guardado en el proyecto (inicialmente, la suma de sus servicios) */
   const projectPrice = (p: Project) => Number(p.total_price ?? 0)
 
@@ -108,7 +110,7 @@ export function Projects() {
 
   return (
     <>
-      <PageHeader eyebrow="Clientes" title="Proyectos"
+      <ProjectsHeader eyebrow="Clientes" title="Proyectos"
         action={<button onClick={openNew} className="btn-primary"><Plus size={16} /> Nuevo proyecto</button>} />
 
       <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row">
@@ -159,17 +161,15 @@ export function Projects() {
                 </span>
               </div>
               {p.description && <p className="mt-2 line-clamp-2 text-sm text-muted">{p.description}</p>}
-              {p.project_services.length > 0 && (
+              {hasItems(p) && (
                 <div className="mt-3 flex flex-wrap gap-1">
-                  {p.project_services.map(({ service_id }) => (
-                    <ServiceChip key={service_id} service={serviceById.get(service_id)} />
-                  ))}
+                  <ProjectItems project={p} serviceById={serviceById} packageById={packageById} />
                 </div>
               )}
               {/* Pie siempre abajo, alineado entre tarjetas de la misma fila */}
               <div className="mt-auto pt-3"><div className="flex items-center justify-between gap-2 border-t border-white/5 pt-3">
                 <div className="relative z-10 flex items-center gap-3">
-                  <StatusMenu value={p.status} label={`Estado de ${projectName(p)}`}
+                  <StatusMenu variant="plain" value={p.status} label={`Estado de ${projectName(p)}`}
                     onChange={(status) => changeStatus(p, status)} />
                   <span className="font-mono text-xs text-muted">{formatDate(p.created_at)}</span>
                 </div>
@@ -220,16 +220,14 @@ export function Projects() {
                   <td className="hidden min-w-[9rem] max-w-[15rem] px-4 py-3 text-xs text-muted 2xl:table-cell">{p.description ? <ClampedText text={p.description} /> : '—'}</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
-                      {p.project_services.length === 0 && <span className="text-muted">—</span>}
-                      {p.project_services.map(({ service_id }) => (
-                        <ServiceChip key={service_id} service={serviceById.get(service_id)} />
-                      ))}
+                      {!hasItems(p) && <span className="text-muted">—</span>}
+                      <ProjectItems project={p} serviceById={serviceById} packageById={packageById} />
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-sm text-ghost">{formatEUR(projectPrice(p))}</td>
                   <td className="px-3 py-3"><PaidProgress project={p} compact /></td>
                   <td className="px-4 py-3">
-                    <StatusMenu value={p.status} label={`Estado de ${projectName(p)}`}
+                    <StatusMenu variant="plain" value={p.status} label={`Estado de ${projectName(p)}`}
                       onChange={(status) => changeStatus(p, status)} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted">{formatDate(p.created_at)}</td>
@@ -246,18 +244,18 @@ export function Projects() {
         </>
       )}
 
-      <ProjectForm open={open} project={editing} services={services.rows} notes={notes.rows}
+      <ProjectForm open={open} project={editing} services={services.rows} packages={packages.rows} notes={notes.rows}
         onClose={() => setOpen(false)} onSaved={projects.reload}
         onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete}
         onNoteCreate={async (v) => { await notes.insert(v) }} />
 
       <Modal open={!!viewing} title={viewing ? projectName(viewing) : ''} onClose={() => setViewingId(null)}>
         {viewing && (
-          <ProjectDetail project={viewing} serviceById={serviceById} notes={viewingNotes} notesError={notes.error}
+          <ProjectDetail project={viewing} serviceById={serviceById} packageById={packageById} notes={viewingNotes} notesError={notes.error}
             onStatusChange={(status) => changeStatus(viewing, status)}
             onTogglePaid={(payment_milestones) => projects.update(viewing.id, { payment_milestones })}
             onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete}
-            onEdit={() => openEdit(viewing)} onClose={() => setViewingId(null)} />
+            onEdit={() => openEdit(viewing)} />
         )}
       </Modal>
 

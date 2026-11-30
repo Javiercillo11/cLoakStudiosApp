@@ -1,10 +1,11 @@
 import { lazy } from 'react'
 import type React from 'react'
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { AuthProvider } from './hooks/useAuth'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
+import { Splash } from './components/Splash'
 
 /**
  * Tras un despliegue nuevo, una pestaña abierta con la versión anterior pide archivos que ya
@@ -35,21 +36,34 @@ const Services = lazyPage(() => import('./pages/Services'), 'Services')
 const Notes = lazyPage(() => import('./pages/Notes'), 'Notes')
 const Leads = lazyPage(() => import('./pages/Leads'), 'Leads')
 const Documentation = lazyPage(() => import('./pages/Documentation'), 'Documentation')
+const Admin = lazyPage(() => import('./pages/Admin'), 'Admin')
+
+/** Rutas antiguas (los avisos push ya enviados apuntan a #/solicitudes/<id>) */
+function OldLeadRedirect() {
+  const { id } = useParams()
+  return <Navigate to={`/proyectos/solicitudes/${id}`} replace />
+}
 
 export default function App() {
   return (
     <AuthProvider>
+      <Splash />
       <HashRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
-            <Route path="solicitudes" element={<Leads />} />
-            <Route path="solicitudes/:id" element={<Leads />} />
             <Route path="proyectos" element={<Projects />} />
-            <Route path="servicios" element={<Services />} />
+            <Route path="proyectos/solicitudes" element={<Leads />} />
+            <Route path="proyectos/solicitudes/:id" element={<Leads />} />
+            <Route path="proyectos/servicios" element={<Services />} />
+            <Route path="solicitudes" element={<Navigate to="/proyectos/solicitudes" replace />} />
+            <Route path="solicitudes/:id" element={<OldLeadRedirect />} />
+            <Route path="servicios" element={<Navigate to="/proyectos/servicios" replace />} />
             <Route path="notas" element={<Notes />} />
-            <Route path="documentacion" element={<Documentation />} />
+            <Route path="documentacion" element={<Navigate to="/administracion/documentacion" replace />} />
+            <Route path="administracion" element={<Admin />} />
+            <Route path="administracion/documentacion" element={<Documentation />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

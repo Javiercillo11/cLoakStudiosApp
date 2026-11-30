@@ -1,24 +1,29 @@
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { BookOpen, Briefcase, Inbox, LayoutDashboard, LogOut, Menu, Smartphone, StickyNote, Tag, X } from 'lucide-react'
+import { Briefcase, LayoutDashboard, LogOut, Menu, Smartphone, StickyNote, User, X } from 'lucide-react'
 import { Wordmark } from './brand/Wordmark'
 import { useAuth } from '../hooks/useAuth'
 import { InstallAppDialog } from './InstallAppDialog'
 import { useNewLeadsCount } from '../hooks/useLeads'
+import { useProfile } from '../hooks/useProfile'
+import { Avatar, ProfileDialog } from './ProfileDialog'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/solicitudes', label: 'Solicitudes', icon: Inbox, badge: 'leads' as const },
-  { to: '/proyectos', label: 'Proyectos', icon: Briefcase },
-  { to: '/servicios', label: 'Servicios', icon: Tag },
+  // Proyectos incluye Solicitudes y Servicios (selector dentro de la pantalla)
+  { to: '/proyectos', label: 'Proyectos', icon: Briefcase, badge: 'leads' as const },
   { to: '/notas', label: 'Notas', icon: StickyNote },
-  { to: '/documentacion', label: 'Documentación', icon: BookOpen },
+  // Administración incluye Documentación (selector dentro de la pantalla)
+  { to: '/administracion', label: 'Administración', icon: User },
 ]
 
 export function Layout() {
   const { session, signOut } = useAuth()
   const [open, setOpen] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const { profile, avatarUrl, signatureUrl, apply } = useProfile()
+  const email = session?.user.email ?? ''
   const { pathname } = useLocation()
   useEffect(() => setOpen(false), [pathname])
   const newLeads = useNewLeadsCount() ?? 0
@@ -55,16 +60,19 @@ export function Layout() {
         ))}
       </nav>
       <div className="mt-auto border-t border-white/5 pt-4">
-        <button type="button" onClick={() => { setOpen(false); setInstallOpen(true) }}
-          className="group mb-2 flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left transition-colors hover:bg-white/5"
-          title="Instalar la app en el móvil">
+        <span className="eyebrow mb-1 block px-3">Sesión</span>
+        <button type="button" onClick={() => { setOpen(false); setProfileOpen(true) }}
+          className="group flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors hover:bg-white/5"
+          title="Tu perfil: foto, firma y token de GitHub">
+          <Avatar url={avatarUrl} email={email} size={36} />
           <span className="min-w-0 flex-1">
-            <span className="eyebrow mb-1 block">Sesión</span>
-            <span className="block truncate text-sm text-muted group-hover:text-ghost">{session?.user.email}</span>
-            <span className="mt-1 flex items-center gap-1 text-xs text-violet-soft">
-              <Smartphone size={12} /> Instalar en el móvil
-            </span>
+            <span className="block truncate text-sm text-muted group-hover:text-ghost">{email}</span>
+            <span className="block text-xs text-violet-soft">Ver perfil</span>
           </span>
+        </button>
+        <button type="button" onClick={() => { setOpen(false); setInstallOpen(true) }}
+          className="mb-2 mt-1 flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-xs text-violet-soft transition-colors hover:bg-white/5">
+          <Smartphone size={13} /> Instalar en el móvil
         </button>
         <button onClick={signOut} className="btn-ghost w-full justify-start px-3">
           <LogOut size={16} /> Cerrar sesión
@@ -79,19 +87,23 @@ export function Layout() {
         {sidebar}
       </aside>
 
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[min(18rem,85vw)] border-r border-white/5 bg-carbon pt-[env(safe-area-inset-top)]">
-            <button onClick={() => setOpen(false)} className="btn-icon absolute right-3 top-[calc(env(safe-area-inset-top)+1rem)]" aria-label="Cerrar menú">
-              <X size={18} />
-            </button>
-            {sidebar}
-          </aside>
-        </div>
-      )}
+      {/* Menú móvil: siempre montado para poder animar la entrada y la salida */}
+      <div className={`fixed inset-0 z-40 lg:hidden ${open ? '' : 'pointer-events-none'}`} role="dialog" aria-modal={open}
+        aria-label="Menú" aria-hidden={!open} {...(open ? {} : { inert: '' })}>
+        <div onClick={() => setOpen(false)}
+          className={`absolute inset-0 bg-black/60 transition-opacity duration-300 ease-out motion-reduce:transition-none ${open ? 'opacity-100' : 'opacity-0'}`} />
+        <aside className={`absolute inset-y-0 left-0 w-[min(18rem,85vw)] border-r border-white/5 bg-carbon pt-[env(safe-area-inset-top)] shadow-2xl shadow-black/60 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? 'translate-x-0' : '-translate-x-full'}`}>
+          <button onClick={() => setOpen(false)} className="btn-icon absolute right-3 top-[calc(env(safe-area-inset-top)+1rem)]" aria-label="Cerrar menú">
+            <X size={18} />
+          </button>
+          {sidebar}
+        </aside>
+      </div>
 
       <InstallAppDialog open={installOpen} onClose={() => setInstallOpen(false)} />
+      <ProfileDialog open={profileOpen} email={email} profile={profile} avatarUrl={avatarUrl} signatureUrl={signatureUrl}
+        onClose={() => setProfileOpen(false)} onSaved={apply} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/5 bg-obsidian px-4 py-3 pt-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] lg:hidden">

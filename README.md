@@ -3,7 +3,7 @@
 App privada para gestionar proyectos, servicios y notas de **cLoak Studios**.
 SPA en React + Vite + TypeScript + Tailwind, alojada en GitHub Pages, con datos y login en **Supabase**.
 
-Pantallas: Login · Dashboard (KPIs y aviso de almacenamiento) · Proyectos · Servicios · Notas · Documentación.
+Pantallas: Login · Dashboard (KPIs y aviso de almacenamiento) · Proyectos (con Solicitudes y Servicios/paquetes en el selector) · Notas (Personales y Clientes) · Documentación (secciones con carpetas) · Administración (uso de Supabase y visitas de la web) · Perfil (foto, firma y token de GitHub, desde «Sesión»).
 
 Los ficheros adjuntos (proyectos y secciones de Documentación) se guardan en **Supabase Storage** (bucket privado `attachments`); en la base de datos solo van sus metadatos (tabla `attachments`).
 
@@ -14,6 +14,9 @@ Los ficheros adjuntos (proyectos y secciones de Documentación) se guardan en **
    - Si ya tenías la base de datos creada, ejecuta además los scripts de [`supabase/migrations/`](supabase/migrations) que aún no hayas aplicado (por ejemplo `003_project_extras.sql`: contacto, condiciones contractuales, Documentación, adjuntos y bucket de Storage con sus políticas).
 3. **Authentication → Sign In / Providers** → desactiva *Allow new users to sign up* (nadie más podrá registrarse).
 4. **Authentication → Users → Add user** → crea tu usuario (email + contraseña). Esas son tus credenciales de acceso.
+   - Migraciones de esta ronda: `008_project_links.sql` (enlaces del proyecto), `009_service_packages.sql` (paquetes),
+     `010_doc_folders.sql` (carpetas de Documentación), `011_page_views.sql` (visitas de la web y tamaño de la BD para
+     Administración), `012_profiles.sql` (perfil; también actualiza la política de subida del bucket) y `013_project_packages.sql` (paquetes contratados en cada proyecto).
 5. **Project Settings → API** → copia la *Project URL* y la *anon public key*.
 
 > La anon key es pública por diseño: va dentro del JavaScript. La seguridad la dan el login y las políticas RLS. Nunca uses la `service_role` key en esta app.
@@ -87,3 +90,9 @@ Configuración (una sola vez):
    función `notify-new-lead`, método POST, timeout 5000 ms y cabecera `x-webhook-secret: <LEAD_WEBHOOK_SECRET>`.
 
 Si se cambian las claves VAPID, cada dispositivo debe volver a activar los avisos.
+
+### Visitas de la web (Administración)
+
+La web (`cLoakStudiosWeb`, `src/lib/analytics/track-view.ts`) llama a `rpc/track_view` una vez por página vista,
+sin cookies ni datos personales (solo la ruta y la hora). No cuenta en desarrollo, navegadores automatizados ni con
+*Do Not Track*. Límite: 3000 visitas/hora. La app lee los datos con `page_views_stats()`.

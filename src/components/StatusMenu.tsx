@@ -7,13 +7,15 @@ interface Props {
   value: ProjectStatus
   onChange: (status: ProjectStatus) => void | Promise<void>
   label: string
+  /** 'badge' (por defecto): píldora con fondo de color. 'plain': sin fondo, texto neutro y solo el icono en color (listados). */
+  variant?: 'badge' | 'plain'
 }
 
 /**
  * Badge de estado que despliega un menú propio (sustituye al <select> nativo).
  * El menú se posiciona en `fixed` para no quedar recortado por el scroll de la tabla.
  */
-export function StatusMenu({ value, onChange, label }: Props) {
+export function StatusMenu({ value, onChange, label, variant = 'badge' }: Props) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const [active, setActive] = useState(0)
@@ -97,9 +99,10 @@ export function StatusMenu({ value, onChange, label }: Props) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
-        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1.5 pl-2.5 pr-2 text-xs sm:py-1 font-medium ring-1 ring-inset ring-transparent transition hover:ring-white/15 focus-visible:outline-none focus-visible:ring-violet ${s.badge}`}
+        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1.5 pl-2.5 pr-2 text-xs sm:py-1 font-medium ring-1 ring-inset ring-transparent transition hover:ring-white/15 focus-visible:outline-none focus-visible:ring-violet ${
+          variant === 'plain' ? '-ml-2.5 text-ghost hover:bg-white/5' : s.badge}`}
       >
-        <StatusIcon status={value} />
+        <StatusIcon status={value} className={variant === 'plain' ? s.text : ''} />
         {STATUS_LABEL[value]}
         <ChevronDown size={12} className={`opacity-70 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>

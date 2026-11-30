@@ -7,11 +7,11 @@ import {
 import { useTable } from '../hooks/useTable'
 import { useLeadsRealtime } from '../hooks/useLeads'
 import {
-  LEAD_SERVICE_LABEL, LEAD_STATUSES, LEAD_STATUS_LABEL, type Lead, type LeadStatus, type Note, type Service,
+  LEAD_SERVICE_LABEL, LEAD_STATUSES, LEAD_STATUS_LABEL, type Lead, type LeadStatus, type Note, type Service, type ServicePackage,
 } from '../lib/types'
 import { leadTitle, leadToProjectPrefill, telHref, whatsappLink, type ProjectPrefill } from '../lib/leads'
 import { supabase } from '../lib/supabase'
-import { PageHeader } from '../components/PageHeader'
+import { ProjectsHeader } from '../components/ProjectsTabs'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StateMessage } from '../components/StateMessage'
@@ -47,13 +47,14 @@ const OPEN: LeadStatus[] = ['nuevo', 'contactado']
 export function Leads() {
   const leads = useTable<Lead>('leads')
   const services = useTable<Service>('services')
+  const packages = useTable<ServicePackage>('service_packages', '*, package_services(service_id)')
   const notes = useTable<Note>('notes')
   useLeadsRealtime(leads.reload)
 
   const { id: viewingId } = useParams()
   const navigate = useNavigate()
   const viewing = leads.rows.find((l) => l.id === viewingId) ?? null
-  const closeDetail = () => navigate('/solicitudes')
+  const closeDetail = () => navigate('/proyectos/solicitudes')
 
   const [filter, setFilter] = useState<Filter>('abiertas')
   const [query, setQuery] = useState('')
@@ -116,7 +117,7 @@ export function Leads() {
 
   return (
     <>
-      <PageHeader eyebrow="Web" title="Solicitudes" action={<PushToggle />} />
+      <ProjectsHeader eyebrow="Web" title="Solicitudes" action={<PushToggle />} />
 
       <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row">
         <div className="relative flex-1">
@@ -152,7 +153,7 @@ export function Leads() {
         <ul className="grid grid-cols-1 gap-3" aria-label="Solicitudes">
           {visible.map((l) => (
             <li key={l.id}>
-              <Link to={`/solicitudes/${l.id}`}
+              <Link to={`/proyectos/solicitudes/${l.id}`}
                 className={`card group flex items-start gap-3 p-4 transition-colors hover:border-violet/40 sm:gap-4 sm:p-5 ${
                   l.status === 'nuevo' ? 'border-[#EAB308]/30' : ''}`}>
                 <div className="min-w-0 flex-1">
@@ -182,7 +183,7 @@ export function Leads() {
         )}
       </Modal>
 
-      <ProjectForm open={!!converting} project={null} services={services.rows} notes={notes.rows}
+      <ProjectForm open={!!converting} project={null} services={services.rows} packages={packages.rows} notes={notes.rows}
         prefill={converting?.prefill}
         onCreated={async (projectId) => { if (converting) await linkProject(converting.lead, projectId) }}
         onClose={() => setConverting(null)}

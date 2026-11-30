@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Briefcase, FileSignature, MapPin, Paperclip, Plus, StickyNote, UserRound } from 'lucide-react'
+import { Briefcase, FileSignature, Package, Github, Link2, MapPin, Paperclip, Plus, Rocket, StickyNote, UserRound } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import type { Note, PaymentMethod, Project, Service } from '../lib/types'
+import { isValidLink, normalizeUrl } from '../lib/links'
+import type { Note, PaymentMethod, Project, Service, ServicePackage } from '../lib/types'
 import { ServiceIcon } from '../lib/serviceIcons'
 import { formatEUR, formatPct } from '../lib/format'
 import {
@@ -16,7 +17,7 @@ import { AttachmentsPanel, uploadPending } from './AttachmentsPanel'
 import { PricingEditor } from './PricingEditor'
 import { UnsavedChangesDialog, useWarnOnUnload } from './UnsavedChangesDialog'
 import {
-  discountToStored, extraToDraft, extrasToStored, priceBreakdown, validatePricing, type ExtraDraft,
+  discountToStored, extraToDraft, extrasToStored, itemsSum, packagePrice, priceBreakdown, validatePricing, type ExtraDraft,
 } from '../lib/pricing'
 
 type SectionKey = 'general' | 'business' | 'contract' | 'notes' | 'files'
@@ -26,6 +27,7 @@ type Draft = {
   business_name: string
   description: string
   serviceIds: string[]
+  packageIds: string[]
   extras: ExtraDraft[]
   /** % de descuento tal cual se escribe */
   discount: string
@@ -36,11 +38,14 @@ type Draft = {
   address: string
   payment_method: PaymentMethod | ''
   milestones: MilestoneDraft[]
+  repo_url: string
+  prod_url: string
 }
 
 const EMPTY: Draft = {
-  client_name: '', business_name: '', description: '', serviceIds: [], extras: [], discount: '',
+  client_name: '', business_name: '', description: '', serviceIds: [], packageIds: [], extras: [], discount: '',
   phone: '', province: '', city: '', postal_code: '', address: '', payment_method: '', milestones: [],
+  repo_url: '', prod_url: '',
 }
 
 /** Foto comparable del formulario para detectar cambios sin guardar */
@@ -53,6 +58,8 @@ const FIELD: Record<string, { section: SectionKey; input: string }> = {
   pricing: { section: 'business', input: 'p-discount' },
   phone: { section: 'general', input: 'p-phone' },
   postal_code: { section: 'general', input: 'p-postal' },
+  repo_url: { section: 'general', input: 'p-repo' },
+  prod_url: { section: 'general', input: 'p-prod' },
   payment_method: { section: 'contract', input: 'p-method' },
   milestones: { section: 'contract', input: 'p-milestones-total' },
 }
@@ -62,6 +69,7 @@ interface Props {
   /** Proyecto a editar; null = alta */
   project: Project | null
   services: Service[]
+  packages: ServicePackage[]
   notes: Note[]
   onClose: () => void
   onSaved: () => Promise<void>
@@ -74,9 +82,12 @@ interface Props {
   onCreated?: (id: string) => Promise<void>
 }
 
-export function ProjectForm({ open, project, services, notes, onClose, onSaved, onNoteSave, onNoteDelete, onNoteCreate, prefill, onCreated }: Props) {
+/** En el desplegable, los paquetes van con este prefijo para distinguirlos de los servicios */
+const PKG = 'pkg:'
+
+export function ProjectForm({ open, project, services, packages, notes, onClose, onSaved, onNoteSave, onNoteDelete, onNoteCreate, prefill, onCreated }: Props) {
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services])
-  const servicesSum = (ids: string[]) => ids.reduce((sum, id) => sum + Number(serviceById.get(id)?.price ?? 0), 0)
+  const packageById = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages])
 
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [sections, setSections] = useState<Record<SectionKey, boolean>>({ general: true, business: false, contract: false, notes: false, files: false })
@@ -101,6 +112,7 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
         business_name: project.business_name,
         description: project.description,
         serviceIds: ids,
+        packageIds: (project.project_packages ?? []).map((x) => x.package_id),
         extras: (project.extra_charges ?? []).map(extraToDraft),
         discount: Number(project.discount_pct) ? String(Number(project.discount_pct)).replace('.', ',') : '',
         phone: project.phone ?? '',
@@ -110,6 +122,8 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
         address: project.address ?? '',
         payment_method: project.payment_method ?? '',
         milestones: (project.payment_milestones ?? []).map(toDraft),
+        repo_url: project.repo_url ?? '',
+        prod_url: project.prod_url ?? '',
       }
       setDraft(initial)
       setSaved(snapshot(initial, 0, ''))
@@ -138,10 +152,15 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }))
 
-  const setServices = (serviceIds: string[]) => setDraft((d) => ({ ...d, serviceIds }))
+  /** El desplegable mezcla servicios y paquetes (estos con prefijo) */
+  const setItems = (values: string[]) => setDraft((d) => ({
+    ...d,
+    serviceIds: values.filter((v) => !v.startsWith(PKG)),
+    packageIds: values.filter((v) => v.startsWith(PKG)).map((v) => v.slice(PKG.length)),
+  }))
 
   /** Precio total calculado: (servicios + cargos) − descuento */
-  const breakdown = priceBreakdown(servicesSum(draft.serviceIds), draft.extras, draft.discount)
+  const breakdown = priceBreakdown(itemsSum(draft.serviceIds, draft.packageIds, serviceById, packageById), draft.extras, draft.discount)
   const toggle = (k: SectionKey) => setSections((s) => ({ ...s, [k]: !s[k] }))
 
   const validate = (d: Draft) => {
@@ -156,6 +175,8 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
     }
     if (d.phone.trim() && !/^\+?[\d\s().-]{6,20}$/.test(d.phone.trim())) e.phone = 'Teléfono no válido.'
     if (d.postal_code.trim() && !/^\d{5}$/.test(d.postal_code.trim())) e.postal_code = 'El código postal debe tener 5 dígitos.'
+    if (!isValidLink(d.repo_url)) e.repo_url = 'Enlace no válido.'
+    if (!isValidLink(d.prod_url)) e.prod_url = 'Enlace no válido.'
     if (!d.payment_method) e.payment_method = 'Elige el método de pago.'
     const mv = validateMilestones(d.milestones)
     if (!mv.valid) e.milestones = mv.total ?? 'Revisa los hitos de pago.'
@@ -209,6 +230,8 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
         extra_charges: extrasToStored(draft.extras),
         discount_pct: discountToStored(draft.discount),
         total_price: breakdown.total,
+        repo_url: normalizeUrl(draft.repo_url),
+        prod_url: normalizeUrl(draft.prod_url),
       }
       let id = projectId
       if (id) {
@@ -216,6 +239,8 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
         if (error) throw error
         const del = await supabase.from('project_services').delete().eq('project_id', id)
         if (del.error) throw del.error
+        const delPk = await supabase.from('project_packages').delete().eq('project_id', id)
+        if (delPk.error) throw delPk.error
       } else {
         // Los proyectos nuevos siempre empiezan en estado "Nuevo"
         const { data, error } = await supabase.from('projects').insert({ ...values, status: 'nuevo' }).select('id').single()
@@ -228,6 +253,12 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
         const { error } = await supabase
           .from('project_services')
           .insert(draft.serviceIds.map((service_id) => ({ project_id: id, service_id })))
+        if (error) throw error
+      }
+      if (draft.packageIds.length) {
+        const { error } = await supabase
+          .from('project_packages')
+          .insert(draft.packageIds.map((package_id) => ({ project_id: id, package_id })))
         if (error) throw error
       }
       const problems: string[] = []
@@ -316,23 +347,52 @@ export function ProjectForm({ open, project, services, notes, onClose, onSaved, 
                 onChange={(e) => set('postal_code', e.target.value.replace(/\D/g, ''))} />
             </div>
             {err('postal_code') && <div className="col-span-6 -mt-3"><FieldError id="p-postal-err" message={err('postal_code')} /></div>}
+
+            <p className="eyebrow col-span-6 -mb-2 mt-1 flex items-center gap-1.5"><Link2 size={12} /> Enlaces</p>
+            <div className="col-span-6 sm:col-span-3">
+              <label className="label flex items-center gap-1.5" htmlFor="p-repo"><Github size={13} className="text-muted" /> Repositorio de GitHub</label>
+              <input id="p-repo" type="url" inputMode="url" autoCapitalize="off" spellCheck={false} className="input"
+                placeholder="github.com/usuario/repo" value={draft.repo_url} aria-invalid={!!err('repo_url')}
+                aria-describedby={err('repo_url') ? 'p-repo-err' : undefined}
+                onChange={(e) => set('repo_url', e.target.value)} />
+              <FieldError id="p-repo-err" message={err('repo_url')} />
+            </div>
+            <div className="col-span-6 sm:col-span-3">
+              <label className="label flex items-center gap-1.5" htmlFor="p-prod"><Rocket size={13} className="text-muted" /> Web en producción</label>
+              <input id="p-prod" type="url" inputMode="url" autoCapitalize="off" spellCheck={false} className="input"
+                placeholder="minegocio.es" value={draft.prod_url} aria-invalid={!!err('prod_url')}
+                aria-describedby={err('prod_url') ? 'p-prod-err' : undefined}
+                onChange={(e) => set('prod_url', e.target.value)} />
+              <FieldError id="p-prod-err" message={err('prod_url')} />
+            </div>
           </div>
         </AccordionSection>
 
         <AccordionSection id="sec-business" title="Negocio" icon={<Briefcase size={18} />}
           open={sections.business} onToggle={() => toggle('business')} error={sectionHasError('business')}
           badge={formatEUR(breakdown.total)}>
-          <label id="p-services-label" className="label" htmlFor="p-services">Servicios</label>
-          {services.length === 0 ? (
+          <label id="p-services-label" className="label" htmlFor="p-services">Servicios y paquetes</label>
+          {services.length === 0 && packages.length === 0 ? (
             <p className="text-sm text-muted">No hay servicios. Créalos en la pantalla Servicios.</p>
           ) : (
-            <Dropdown id="p-services" labelId="p-services-label" multiple placeholder="Selecciona uno o varios servicios"
-              options={services.map((s) => ({
-                value: s.id, label: s.name, hint: formatEUR(Number(s.price)),
-                icon: <ServiceIcon name={s.icon} size={16} className="text-violet-soft" />,
-                chipIcon: <ServiceIcon name={s.icon} size={12} className="text-violet-soft" />,
-              }))}
-              value={draft.serviceIds} onChange={setServices} />
+            <Dropdown id="p-services" labelId="p-services-label" multiple placeholder="Selecciona servicios o paquetes"
+              options={[
+                ...packages.map((pk) => {
+                  const price = packagePrice(pk.package_services.map((x) => Number(serviceById.get(x.service_id)?.price ?? 0)), Number(pk.discount_pct))
+                  return {
+                    value: PKG + pk.id, label: pk.name,
+                    hint: `${formatEUR(price.total)}${price.discountPct ? ` · −${formatPct(price.discountPct)}` : ''}`,
+                    icon: <Package size={16} className="text-violet-soft" />,
+                    chipIcon: <Package size={12} className="text-violet-soft" />,
+                  }
+                }),
+                ...services.map((s) => ({
+                  value: s.id, label: s.name, hint: formatEUR(Number(s.price)),
+                  icon: <ServiceIcon name={s.icon} size={16} className="text-violet-soft" />,
+                  chipIcon: <ServiceIcon name={s.icon} size={12} className="text-violet-soft" />,
+                })),
+              ]}
+              value={[...draft.packageIds.map((id) => PKG + id), ...draft.serviceIds]} onChange={setItems} />
           )}
 
           <label className="label mt-4" htmlFor="p-desc">Descripción</label>

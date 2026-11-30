@@ -79,3 +79,30 @@ export const extrasToStored = (extras: ExtraDraft[]): ExtraCharge[] =>
   extras.map((e) => ({ id: e.id, description: e.description.trim(), amount: parsePrice(e.amount) ?? 0 }))
 
 export const discountToStored = (discount: string) => (discount.trim() ? (parseHundredths(discount) ?? 0) / 100 : 0)
+
+/** Precio de un paquete: suma de sus servicios menos el % de descuento (0–100). */
+export function packagePrice(prices: number[], discount: string | number) {
+  const sum = prices.reduce((a, b) => a + (Number(b) || 0), 0)
+  const b = priceBreakdown(sum, [], discount)
+  return { services: b.services, discountPct: b.discountPct, discount: b.discount, total: b.total }
+}
+
+/**
+ * Suma (€) de lo contratado en un proyecto: servicios sueltos + paquetes (cada paquete
+ * con su propio descuento ya aplicado). Ids desconocidos cuentan 0.
+ */
+export function itemsSum(
+  serviceIds: string[],
+  packageIds: string[],
+  serviceById: Map<string, { price: number | string }>,
+  packageById: Map<string, { discount_pct: number | string; package_services: { service_id: string }[] }>,
+) {
+  const priceOf = (id: string) => Number(serviceById.get(id)?.price ?? 0)
+  const cents = (eur: number) => Math.round(eur * 100)
+  let total = serviceIds.reduce((sum, id) => sum + cents(priceOf(id)), 0)
+  for (const id of packageIds) {
+    const pk = packageById.get(id)
+    if (pk) total += cents(packagePrice(pk.package_services.map((x) => priceOf(x.service_id)), Number(pk.discount_pct)).total)
+  }
+  return total / 100
+}

@@ -55,6 +55,8 @@ export interface Project {
   created_at: string
   updated_at: string
   project_services: { service_id: string }[]
+  /** Paquetes contratados (migración 013) */
+  project_packages: { package_id: string }[]
   // Contacto
   phone: string
   province: string
@@ -69,6 +71,35 @@ export interface Project {
   extra_charges: ExtraCharge[]
   /** % de descuento sobre servicios + cargos (0–100, 2 decimales) */
   discount_pct: number
+  // Enlaces ('' si no hay)
+  repo_url: string
+  prod_url: string
+}
+
+/** Paquete de servicios: varios servicios con un % de descuento sobre su suma */
+export interface ServicePackage {
+  id: string
+  name: string
+  discount_pct: number
+  created_at: string
+  package_services: { service_id: string }[]
+}
+
+/** Carpeta (un nivel) dentro de una sección de Documentación */
+export interface DocFolder {
+  id: string
+  section_id: string
+  name: string
+  position: number
+  created_at: string
+}
+
+export interface Profile {
+  user_id: string
+  avatar_path: string | null
+  signature_path: string | null
+  github_token: string
+  updated_at: string
 }
 
 export interface DocSection {
@@ -84,6 +115,8 @@ export interface Attachment {
   id: string
   project_id: string | null
   section_id: string | null
+  /** Carpeta dentro de la sección (null = raíz) */
+  folder_id?: string | null
   file_name: string
   storage_path: string
   mime_type: string

@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import type { DocSection } from '../lib/types'
 import { removeAttachmentsFor } from '../lib/attachments'
 import { formatDate } from '../lib/format'
-import { PageHeader } from '../components/PageHeader'
+import { AdminHeader } from '../components/AdminTabs'
 import { StateMessage } from '../components/StateMessage'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -184,7 +184,7 @@ export function Documentation() {
 
   return (
     <>
-      <PageHeader eyebrow="Recursos" title="Documentación"
+      <AdminHeader eyebrow="Recursos" title="Documentación"
         action={<button onClick={openNew} className="btn-primary"><Plus size={16} /> Nueva sección</button>} />
 
       {sections.rows.length > 0 && (

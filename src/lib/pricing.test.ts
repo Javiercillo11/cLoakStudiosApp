@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { discountToStored, emptyExtra, extrasToStored, priceBreakdown, validatePricing } from './pricing'
+import { discountToStored, emptyExtra, extrasToStored, itemsSum, packagePrice, priceBreakdown, validatePricing } from './pricing'
 
 const x = (description: string, amount: string) => ({ ...emptyExtra(description), amount })
 
@@ -44,5 +44,29 @@ describe('validatePricing', () => {
     expect(extrasToStored([x(' Dietas ', '40,5')])[0]).toMatchObject({ description: 'Dietas', amount: 40.5 })
     expect(discountToStored('10')).toBe(10)
     expect(discountToStored('')).toBe(0)
+  })
+})
+
+describe('packagePrice', () => {
+  it('QR + página web = 300 € con 10 % de descuento → 270 €', () => {
+    expect(packagePrice([100, 200], 10)).toEqual({ services: 300, discountPct: 10, discount: 30, total: 270 })
+  })
+  it('descuento escrito con coma y céntimos exactos', () => {
+    expect(packagePrice([99.99, 0.01], '12,5').total).toBe(87.5)
+  })
+  it('un descuento fuera de rango no se aplica', () => {
+    expect(packagePrice([100, 100], 150).total).toBe(200)
+  })
+})
+
+describe('itemsSum', () => {
+  const services = new Map([['a', { price: 100 }], ['b', { price: '50.50' }], ['c', { price: 200 }]])
+  const packages = new Map([['p', { discount_pct: 10, package_services: [{ service_id: 'a' }, { service_id: 'c' }] }]])
+  it('servicios sueltos + paquetes con su descuento', () => {
+    // 100 + 50,50 + (300 − 10 %)
+    expect(itemsSum(['a', 'b'], ['p'], services, packages)).toBe(420.5)
+  })
+  it('ids desconocidos cuentan 0', () => {
+    expect(itemsSum(['x'], ['y'], services, packages)).toBe(0)
   })
 })

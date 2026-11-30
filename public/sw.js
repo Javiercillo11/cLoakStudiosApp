@@ -1,6 +1,6 @@
 // Service worker de cLoak Studios App: permite instalar la app y abrirla rápido.
 // Los datos (Supabase) nunca se cachean: siempre van a la red.
-const CACHE = 'cloak-v2'
+const CACHE = 'cloak-v3'
 const SCOPE = self.registration.scope // .../cLoakStudiosApp/
 
 self.addEventListener('install', (event) => {

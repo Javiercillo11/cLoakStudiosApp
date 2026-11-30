@@ -1,11 +1,14 @@
-import { useState, type FormEvent } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { Package, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useTable } from '../hooks/useTable'
-import type { Service } from '../lib/types'
-import { formatEUR } from '../lib/format'
+import type { Service, ServicePackage } from '../lib/types'
+import { formatEUR, formatPct } from '../lib/format'
+import { packagePrice } from '../lib/pricing'
+import { PackageDialog } from '../components/PackageDialog'
+import { ServiceChip } from '../components/ProjectDetail'
 import { DEFAULT_SERVICE_ICON, ServiceIcon } from '../lib/serviceIcons'
 import { IconPicker } from '../components/IconPicker'
-import { PageHeader } from '../components/PageHeader'
+import { ProjectsHeader } from '../components/ProjectsTabs'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { StateMessage } from '../components/StateMessage'
@@ -21,6 +24,12 @@ export function Services() {
   const [toDelete, setToDelete] = useState<Service | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const packages = useTable<ServicePackage>('service_packages', '*, package_services(service_id)')
+  const serviceById = useMemo(() => new Map(rows.map((s) => [s.id, s])), [rows])
+  const [packOpen, setPackOpen] = useState(false)
+  const [editingPack, setEditingPack] = useState<ServicePackage | null>(null)
+  const [packToDelete, setPackToDelete] = useState<ServicePackage | null>(null)
+  const openPack = (p: ServicePackage | null) => { setEditingPack(p); setPackOpen(true) }
 
   const openNew = () => { setEditing(null); setDraft(EMPTY); setFormError(null); setOpen(true) }
   const openEdit = (s: Service) => {
@@ -50,8 +59,16 @@ export function Services() {
 
   return (
     <>
-      <PageHeader eyebrow="Catálogo" title="Servicios"
-        action={<button onClick={openNew} className="btn-primary"><Plus size={16} /> Nuevo servicio</button>} />
+      <ProjectsHeader eyebrow="Catálogo" title="Servicios"
+        action={
+          <div className="flex gap-2">
+            <button onClick={() => openPack(null)} className="btn-ghost flex-1 border border-white/10 sm:flex-none"
+              disabled={rows.length < 2} title={rows.length < 2 ? 'Necesitas al menos 2 servicios' : undefined}>
+              <PackagePlus size={16} /> Crear paquete
+            </button>
+            <button onClick={openNew} className="btn-primary flex-1 sm:flex-none"><Plus size={16} /> Nuevo servicio</button>
+          </div>
+        } />
 
       {error ? (
         <StateMessage title="No se pudieron cargar los servicios" tone="error">{error}</StateMessage>
@@ -82,6 +99,73 @@ export function Services() {
         </div>
       )}
 
+      {!loading && !error && (
+        <section className="mt-10" aria-labelledby="packages-title">
+          <h2 id="packages-title" className="mb-4 flex items-center gap-2 text-lg font-semibold">
+            <Package size={18} className="text-violet-soft" /> Paquetes
+            {packages.rows.length > 0 && <span className="font-mono text-xs font-normal text-muted">{packages.rows.length}</span>}
+          </h2>
+          {packages.error ? (
+            <StateMessage title="No se pudieron cargar los paquetes" tone="error">
+              {packages.error}
+              {/service_packages|schema cache|does not exist/i.test(packages.error) && (
+                <p className="mt-2">Falta ejecutar la migración <code>supabase/migrations/009_service_packages.sql</code> en Supabase.</p>
+              )}
+            </StateMessage>
+          ) : packages.loading ? (
+            <StateMessage title="Cargando…" />
+          ) : packages.rows.length === 0 ? (
+            <StateMessage title="Aún no hay paquetes">
+              Agrupa 2 o más servicios con un descuento usando «Crear paquete».
+            </StateMessage>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {packages.rows.map((pk) => {
+                const items = pk.package_services.map((x) => serviceById.get(x.service_id)).filter((s): s is Service => !!s)
+                const price = packagePrice(items.map((s) => Number(s.price)), Number(pk.discount_pct))
+                return (
+                  <article key={pk.id} className="card flex flex-col p-4 transition-colors hover:border-violet/30 sm:p-5">
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-violet/15 text-violet-soft">
+                          <Package size={20} />
+                        </span>
+                        <h3 className="min-w-0 break-words text-lg font-semibold">{pk.name}</h3>
+                      </div>
+                      <span className="shrink-0 text-right">
+                        <span className="block font-mono text-sm text-violet-soft">{formatEUR(price.total)}</span>
+                        {price.discountPct > 0 && (
+                          <span className="block font-mono text-xs text-muted line-through">{formatEUR(price.services)}</span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex flex-1 flex-wrap content-start gap-1">
+                      {items.map((s) => <ServiceChip key={s.id} service={s} />)}
+                    </div>
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/5 pt-2">
+                      <span className="text-xs text-muted">
+                        {price.discountPct > 0 ? <>Descuento <span className="font-mono text-[#FCD34D]">{formatPct(price.discountPct)}</span></> : 'Sin descuento'}
+                      </span>
+                      <span className="flex gap-1">
+                        <button onClick={() => openPack(pk)} className="btn-icon" aria-label={`Editar ${pk.name}`}><Pencil size={16} /></button>
+                        <button onClick={() => setPackToDelete(pk)} className="btn-icon hover:text-danger" aria-label={`Eliminar ${pk.name}`}><Trash2 size={16} /></button>
+                      </span>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      <PackageDialog open={packOpen} pack={editingPack} services={rows} onClose={() => setPackOpen(false)} onSaved={packages.reload} />
+
+      <ConfirmDialog open={!!packToDelete} title="Eliminar paquete"
+        message={`¿Eliminar el paquete "${packToDelete?.name}"? Los servicios no se borran.`}
+        onCancel={() => setPackToDelete(null)}
+        onConfirm={async () => { if (packToDelete) await packages.remove(packToDelete.id); setPackToDelete(null) }} />
+
       <Modal open={open} title={editing ? 'Editar servicio' : 'Nuevo servicio'} onClose={() => setOpen(false)}>
         <form onSubmit={save} noValidate>
           <label className="label" htmlFor="s-name">Nombre</label>
@@ -107,7 +191,7 @@ export function Services() {
       <ConfirmDialog open={!!toDelete} title="Eliminar servicio"
         message={`¿Eliminar "${toDelete?.name}"? Se quitará también de los proyectos que lo usen.`}
         onCancel={() => setToDelete(null)}
-        onConfirm={async () => { if (toDelete) await remove(toDelete.id); setToDelete(null) }} />
+        onConfirm={async () => { if (toDelete) await remove(toDelete.id); setToDelete(null); await packages.reload() }} />
     </>
   )
 }

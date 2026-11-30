@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
-import { MAX_FILE_BYTES, validateFile } from './attachments'
+import { MAX_FILE_BYTES, validateFile, validateFolderName } from './attachments'
 
 const f = (name: string, type: string, size = 1000) => ({ name, type, size })
 
@@ -28,5 +28,18 @@ describe('validateFile', () => {
     expect(validateFile(f('a.pdf', 'application/pdf', 0)).ok).toBe(false)
     expect(validateFile(f('a.pdf', 'application/pdf', MAX_FILE_BYTES + 1)).ok).toBe(false)
     expect(validateFile(f('a.pdf', 'application/pdf', MAX_FILE_BYTES)).ok).toBe(true)
+  })
+})
+
+describe('validateFolderName', () => {
+  const existing = [{ id: 'a', section_id: 's', name: 'Facturas', position: 0, created_at: '' }]
+  it('exige nombre y limita la longitud', () => {
+    expect(validateFolderName('   ', existing)).toBe('Escribe un nombre.')
+    expect(validateFolderName('x'.repeat(81), existing)).toBe('Máximo 80 caracteres.')
+    expect(validateFolderName('Contratos', existing)).toBeNull()
+  })
+  it('no repite nombres (sin distinguir mayúsculas), salvo la propia carpeta al renombrar', () => {
+    expect(validateFolderName(' facturas ', existing)).toBe('Ya hay una carpeta con ese nombre.')
+    expect(validateFolderName('FACTURAS', existing, 'a')).toBeNull()
   })
 })

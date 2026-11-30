@@ -44,3 +44,49 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Pantalla de arranque (mismo lenguaje que el loader de la web inmersiva) ---------- */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.4rem;
+  background: var(--color-obsidian);
+  animation: splash-in 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.splash-leave { opacity: 0; pointer-events: none; }
+.splash-leave .splash-logo { transform: scale(1.06); }
+.splash-logo { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.splash-bar {
+  width: 10rem;
+  height: 1px;
+  background: #f4f4f514;
+  overflow: hidden;
+}
+.splash-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #6f2cf6, #c4b5fd);
+  transform-origin: left;
+  transition: transform 0.12s linear;
+}
+.splash-line {
+  margin: 0;
+  display: flex;
+  gap: 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.splash-line span:first-child { color: var(--color-ghost-white); }
+.splash-sep { color: var(--color-electric-violet); }
+@keyframes splash-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash, .splash-logo, .splash-bar span { animation: none; transition: none; }
+}

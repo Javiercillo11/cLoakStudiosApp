@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { Briefcase, CheckCircle2, ChevronRight, Circle, FileSignature, MapPin, Paperclip, Pencil, Phone, Receipt, StickyNote, UserRound } from 'lucide-react'
-import { PAYMENT_METHOD_LABEL, type Note, type PaymentMilestone, type Project, type ProjectStatus, type Service } from '../lib/types'
+import { Briefcase, CheckCircle2, Package, ChevronRight, Circle, ExternalLink, FileSignature, Github, MapPin, Paperclip, Pencil, Phone, Receipt, StickyNote, UserRound } from 'lucide-react'
+import { PAYMENT_METHOD_LABEL, type Note, type PaymentMilestone, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
 import { paymentSummary } from '../lib/milestones'
-import { priceBreakdown } from '../lib/pricing'
+import { itemsSum, priceBreakdown } from '../lib/pricing'
 import { formatDate, formatEUR, formatPct } from '../lib/format'
 import { ServiceIcon } from '../lib/serviceIcons'
 import { StatusMenu } from './StatusMenu'
@@ -12,6 +12,8 @@ import { NOTE_COLORS } from '../lib/noteColors'
 import { PaymentSummary } from './PaymentSummary'
 import { AttachmentsPanel } from './AttachmentsPanel'
 import { PaymentMethodIcon } from './PaymentMethodIcon'
+import { STATUS_STYLE } from './StatusBadge'
+import { displayUrl } from '../lib/links'
 
 function Block({ id, title, icon, children, extra }: { id: string; title: string; icon: ReactNode; children: ReactNode; extra?: ReactNode }) {
   return (
@@ -27,6 +29,12 @@ function Block({ id, title, icon, children, extra }: { id: string; title: string
 
 const dash = (v?: string | null) => (v && v.trim() ? v : '—')
 
+/** Mismo cohete que el estado «Desplegado» */
+function StatusRocket() {
+  const Icon = STATUS_STYLE.desplegado.icon
+  return <Icon size={16} className={STATUS_STYLE.desplegado.text} />
+}
+
 export function ServiceChip({ service }: { service?: Service }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-white/5 px-2 py-0.5 text-xs text-ghost/90">
@@ -36,9 +44,34 @@ export function ServiceChip({ service }: { service?: Service }) {
   )
 }
 
+export function PackageChip({ pack }: { pack?: ServicePackage }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-violet/10 px-2 py-0.5 text-xs text-ghost/90">
+      <Package size={12} className="text-violet-soft" />
+      {pack?.name ?? '…'}
+    </span>
+  )
+}
+
+/** Chips de lo contratado: paquetes primero, luego servicios sueltos */
+export function ProjectItems({ project: p, serviceById, packageById }: {
+  project: Project; serviceById: Map<string, Service>; packageById: Map<string, ServicePackage>
+}) {
+  return (
+    <>
+      {(p.project_packages ?? []).map(({ package_id }) => <PackageChip key={package_id} pack={packageById.get(package_id)} />)}
+      {p.project_services.map(({ service_id }) => <ServiceChip key={service_id} service={serviceById.get(service_id)} />)}
+    </>
+  )
+}
+
+/** ¿Tiene algún servicio o paquete? */
+export const hasItems = (p: Project) => p.project_services.length > 0 || (p.project_packages ?? []).length > 0
+
 interface Props {
   project: Project
   serviceById: Map<string, Service>
+  packageById: Map<string, ServicePackage>
   notes: Note[]
   notesError: string | null
   onStatusChange: (status: ProjectStatus) => void
@@ -46,16 +79,38 @@ interface Props {
   onNoteSave: (id: string, values: Partial<Note>) => Promise<void>
   onNoteDelete: (n: Note) => void
   onEdit: () => void
-  onClose: () => void
 }
 
-export function ProjectDetail({ project: p, serviceById, notes, notesError, onStatusChange, onTogglePaid, onNoteSave, onNoteDelete, onEdit, onClose }: Props) {
+/** Enlace externo del proyecto (repo o producción) */
+function ProjectLink({ href, icon, label }: { href: string; icon: ReactNode; label: string }) {
+  if (!href.trim()) {
+    return (
+      <span className="flex items-center gap-2.5 text-sm text-muted">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-white/5">{icon}</span>
+        <span><span className="block text-xs">{label}</span>—</span>
+      </span>
+    )
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" title={href}
+      className="group flex min-w-0 items-center gap-2.5 rounded-control text-sm transition-colors hover:text-violet-soft">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-white/5 transition-colors group-hover:bg-violet/15">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-xs text-muted">{label}</span>
+        <span className="flex items-center gap-1"><span className="truncate">{displayUrl(href)}</span>
+          <ExternalLink size={12} className="shrink-0 text-muted" aria-hidden /></span>
+      </span>
+    </a>
+  )
+}
+
+export function ProjectDetail({ project: p, serviceById, packageById, notes, notesError, onStatusChange, onTogglePaid, onNoteSave, onNoteDelete, onEdit }: Props) {
   const milestones = p.payment_milestones ?? []
   /** Nota abierta en grande (móvil) */
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
   const openNote = notes.find((n) => n.id === openNoteId) ?? null
   const extras = p.extra_charges ?? []
-  const servicesSum = p.project_services.reduce((sum, x) => sum + Number(serviceById.get(x.service_id)?.price ?? 0), 0)
+  const servicesSum = itemsSum(p.project_services.map((x) => x.service_id), (p.project_packages ?? []).map((x) => x.package_id), serviceById, packageById)
   const price = priceBreakdown(servicesSum, extras, Number(p.discount_pct ?? 0))
   const summary = paymentSummary(Number(p.total_price), milestones)
   const location = [p.postal_code, p.city].filter((x) => x?.trim()).join(' ')
@@ -112,6 +167,14 @@ export function ProjectDetail({ project: p, serviceById, notes, notesError, onSt
           <div className="col-span-2 sm:col-span-1"><dt className="eyebrow mb-1">Provincia</dt><dd className="text-sm">{dash(p.province)}</dd></div>
           <div><dt className="eyebrow mb-1">Ciudad</dt><dd className="text-sm">{dash(p.city)}</dd></div>
           <div><dt className="eyebrow mb-1">C. postal</dt><dd className="font-mono text-sm">{dash(p.postal_code)}</dd></div>
+          <div className="col-span-2 sm:col-span-3">
+            <dt className="eyebrow mb-2">Enlaces</dt>
+            <dd className="grid gap-3 sm:grid-cols-2">
+              <ProjectLink href={p.repo_url ?? ''} label="Repositorio de GitHub" icon={<Github size={16} />} />
+              <ProjectLink href={p.prod_url ?? ''} label="Web en producción"
+                icon={<StatusRocket />} />
+            </dd>
+          </div>
         </dl>
       </section>
 
@@ -120,8 +183,8 @@ export function ProjectDetail({ project: p, serviceById, notes, notesError, onSt
           <div className="col-span-2 sm:col-span-3">
             <dt className="eyebrow mb-1.5">Servicios</dt>
             <dd className="flex flex-wrap gap-1">
-              {p.project_services.length === 0 && <span className="text-sm text-muted">—</span>}
-              {p.project_services.map(({ service_id }) => <ServiceChip key={service_id} service={serviceById.get(service_id)} />)}
+              {!hasItems(p) && <span className="text-sm text-muted">—</span>}
+              <ProjectItems project={p} serviceById={serviceById} packageById={packageById} />
             </dd>
           </div>
           <div className="col-span-2 sm:col-span-3">
@@ -238,9 +301,12 @@ export function ProjectDetail({ project: p, serviceById, notes, notesError, onSt
         <AttachmentsPanel idPrefix="pd-files" owner={{ kind: 'project', id: p.id }} />
       </Block>
 
-      <div className="mt-1 flex justify-end gap-2">
-        <button onClick={onClose} className="btn-ghost flex-1 sm:flex-none">Cerrar</button>
-        <button onClick={onEdit} className="btn-primary flex-1 sm:flex-none"><Pencil size={16} /> Editar</button>
+      {/* Botón flotante: siempre visible abajo a la derecha mientras se desplaza el detalle */}
+      <div className="pointer-events-none sticky bottom-0 -mb-1 -mt-3 flex justify-end pt-2">
+        <button onClick={onEdit}
+          className="btn-primary pointer-events-auto shadow-lg shadow-black/50 ring-1 ring-white/10">
+          <Pencil size={16} /> Editar
+        </button>
       </div>
     </div>
   )
