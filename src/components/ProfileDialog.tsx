@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Eraser, Eye, EyeOff, Github, PenLine, Trash2 } from 'lucide-react'
+import { Camera, ChevronRight, Eraser, Github, PenLine, Trash2 } from 'lucide-react'
 import type { Profile } from '../lib/types'
 import { initials, saveProfile, squareAvatar } from '../lib/profile'
+import { checkGithubToken } from '../lib/github'
 import { Modal } from './Modal'
+import { GithubTokenDialog, type GithubStatus } from './GithubTokenDialog'
 import { SignaturePad, type SignaturePadHandle } from './SignaturePad'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 
@@ -38,8 +40,8 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
   const [signing, setSigning] = useState(false)
   const [signed, setSigned] = useState(false)
   const [removeSignature, setRemoveSignature] = useState(false)
-  const [token, setToken] = useState('')
-  const [showToken, setShowToken] = useState(false)
+  const [github, setGithub] = useState<GithubStatus>({ state: 'none' })
+  const [githubOpen, setGithubOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [askSave, setAskSave] = useState(false)
@@ -51,14 +53,24 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
     setSigning(!profile?.signature_path)
     setSigned(false)
     setRemoveSignature(false)
-    setToken(profile?.github_token ?? '')
-    setShowToken(false)
     setError(null)
-  }, [open, profile])
+    // Solo al abrir o si cambian foto/firma: guardar el token de GitHub no debe borrar lo que se está editando
+  }, [open, profile?.avatar_path, profile?.signature_path])
+
+  // Estado de la conexión con GitHub (comprueba el token guardado al abrir el perfil)
+  const savedToken = profile?.github_token?.trim() ?? ''
+  useEffect(() => {
+    if (!open) return
+    if (!savedToken) { setGithub({ state: 'none' }); return }
+    let alive = true
+    setGithub({ state: 'checking' })
+    checkGithubToken(savedToken).then((check) => { if (alive) setGithub({ state: 'checked', check }) })
+    return () => { alive = false }
+  }, [open, savedToken])
 
   useEffect(() => () => { if (avatarPreview) URL.revokeObjectURL(avatarPreview) }, [avatarPreview])
 
-  const dirty = avatar !== undefined || signed || removeSignature || token.trim() !== (profile?.github_token ?? '')
+  const dirty = avatar !== undefined || signed || removeSignature
   const requestClose = () => (dirty && !saving ? setAskSave(true) : onClose())
 
   const pickPhoto = async (file?: File) => {
@@ -81,7 +93,6 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
       if (avatar !== undefined) changes.avatar = avatar
       if (signed) changes.signature = await padRef.current?.toBlob() ?? null
       else if (removeSignature) changes.signature = null
-      if (token.trim() !== (profile?.github_token ?? '')) changes.github_token = token
       const p = await saveProfile(profile, changes)
       await onSaved(p)
       onClose()
@@ -91,6 +102,19 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
       setSaving(false)
     }
   }
+
+  /** Conectar ('' = desconectar) se guarda al momento, sin esperar al botón Guardar del perfil */
+  const saveToken = async (token: string) => {
+    const p = await saveProfile(profile, { github_token: token })
+    await onSaved(p)
+  }
+
+  const githubDot = github.state === 'checking'
+    ? { color: 'bg-white/30 animate-pulse', text: 'Comprobando' }
+    : github.state === 'none' ? { color: 'bg-white/25', text: 'Sin conectar' }
+    : github.check.ok ? { color: 'bg-success', text: `Conectado como @${github.check.login}` }
+    : github.check.reason === 'network' ? { color: 'bg-[#FCD34D]', text: 'No se pudo comprobar' }
+    : { color: 'bg-danger', text: 'El token no sirve' }
 
   const shownAvatar = avatar === null ? null : avatarPreview ?? avatarUrl
   const hasSavedSignature = !!profile?.signature_path && !removeSignature
@@ -151,8 +175,8 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
                 {signatureUrl ? <img src={signatureUrl} alt="Tu firma guardada" className="max-h-full max-w-full object-contain" />
                   : <span className="text-xs text-[#71717A]">Cargando firma…</span>}
               </div>
-              <div className="flex gap-2 sm:flex-col">
-                <button type="button" onClick={() => setSigning(true)} className="btn-ghost min-h-9 flex-1 border border-white/10 px-3">
+              <div className="flex flex-wrap gap-2 sm:flex-col sm:flex-nowrap">
+                <button type="button" onClick={() => setSigning(true)} className="btn-ghost min-h-9 flex-1 whitespace-nowrap border border-white/10 px-3">
                   <PenLine size={15} /> Firmar de nuevo
                 </button>
                 <button type="button" onClick={() => setRemoveSignature(true)} className="btn-ghost min-h-9 flex-1 px-3 hover:text-danger">
@@ -168,21 +192,19 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
           {removeSignature && !signing && <p className="mt-2 text-xs text-[#FCD34D]">La firma se quitará al guardar.</p>}
         </section>
 
-        {/* Token GitHub */}
-        <section className="border-t border-white/5 pt-5" aria-labelledby="pf-github">
-          <label id="pf-github" htmlFor="pf-token" className="mb-1 flex items-center gap-2 text-sm font-semibold">
-            <Github size={16} className="text-violet-soft" /> Token de GitHub
-          </label>
-          <p className="mb-3 text-xs text-muted">Se usa para crear el repositorio privado al aceptar un proyecto nuevo. Necesita el scope «repo» (token clásico) o el permiso «Administration: write» (fine-grained). Solo tú puedes leerlo.</p>
-          <div className="relative">
-            <input id="pf-token" type={showToken ? 'text' : 'password'} className="input pr-11 font-mono" autoComplete="off"
-              spellCheck={false} autoCapitalize="off" maxLength={255} placeholder="github_pat_…" value={token}
-              onChange={(e) => setToken(e.target.value)} />
-            <button type="button" onClick={() => setShowToken((v) => !v)} className="btn-icon absolute right-0.5 top-1/2 -translate-y-1/2"
-              aria-label={showToken ? 'Ocultar token' : 'Mostrar token'} aria-pressed={showToken}>
-              {showToken ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
+        {/* Conexión con GitHub: el token no se muestra, solo su estado */}
+        <section className="border-t border-white/5 pt-5">
+          <button type="button" onClick={() => setGithubOpen(true)}
+            className="flex items-center gap-3 rounded-control px-3 py-3 text-left transition-colors hover:bg-white/5 focus-visible:bg-white/5 focus-visible:outline-none -mx-3 w-[calc(100%+1.5rem)]"
+            aria-label={`GitHub: ${githubDot.text}. Ver o cambiar el token`}>
+            <Github size={18} className="shrink-0 text-violet-soft" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">GitHub</span>
+              <span className="block truncate text-xs text-muted">{githubDot.text}</span>
+            </span>
+            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${githubDot.color}`} aria-hidden />
+            <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden />
+          </button>
         </section>
 
         {error && <p className="whitespace-pre-line text-sm text-danger" role="alert">{error}</p>}
@@ -193,6 +215,8 @@ export function ProfileDialog({ open, email, profile, avatarUrl, signatureUrl, o
           </button>
         </div>
       </div>
+
+      <GithubTokenDialog open={githubOpen} status={github} onClose={() => setGithubOpen(false)} onSave={saveToken} />
 
       <UnsavedChangesDialog open={askSave} saving={saving}
         onCancel={() => setAskSave(false)}

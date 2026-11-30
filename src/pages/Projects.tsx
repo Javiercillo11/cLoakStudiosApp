@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Layers, Plus, Search, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Layers, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useTable } from '../hooks/useTable'
 import { STATUSES, STATUS_LABEL, type Note, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
 import { removeAttachmentsFor } from '../lib/attachments'
@@ -16,7 +16,7 @@ import { ClampedText } from '../components/ClampedText'
 import { ProjectForm } from '../components/ProjectForm'
 import { DeleteProjectDialog } from '../components/DeleteProjectDialog'
 import { AcceptProjectDialog } from '../components/AcceptProjectDialog'
-import { acceptProject } from '../lib/github'
+import { acceptProject, syncRepoLink } from '../lib/github'
 import { supabase } from '../lib/supabase'
 import { ProjectDetail, ProjectItems, hasItems } from '../components/ProjectDetail'
 
@@ -65,8 +65,20 @@ export function Projects() {
   const [toDelete, setToDelete] = useState<Project | null>(null)
   const [viewingId, setViewingId] = useState<string | null>(null)
   const [noteToDelete, setNoteToDelete] = useState<Note | null>(null)
-  const [accepting, setAccepting] = useState<Project | null>(null)
+  const [acceptingId, setAcceptingId] = useState<string | null>(null)
   const viewing = projects.rows.find((p) => p.id === viewingId) ?? null
+  const accepting = projects.rows.find((p) => p.id === acceptingId) ?? null
+
+  // Al abrir la ficha o el popup de aceptar: si el repo enlazado se borró (o renombró) en GitHub, se corrige el enlace
+  const openedId = acceptingId ?? viewingId
+  useEffect(() => {
+    const p = projects.rows.find((r) => r.id === openedId)
+    if (!p?.repo_url?.trim()) return
+    let alive = true
+    syncRepoLink(p).then((changed) => { if (changed && alive) projects.reload() })
+    return () => { alive = false }
+    // Solo al abrir: no repetir con cada recarga de la lista
+  }, [openedId])
   const viewingNotes = viewing ? notes.rows.filter((n) => n.project_id === viewing.id) : []
 
   const visible = projects.rows.filter((p) => {
@@ -116,7 +128,7 @@ export function Projects() {
   const changeStatus = (p: Project, status: ProjectStatus) => projects.update(p.id, { status })
 
   /** Un proyecto "Nuevo" no cambia de estado con el menú: se acepta o rechaza en un popup */
-  const decide = (p: Project) => (p.status === 'nuevo' ? () => setAccepting(p) : undefined)
+  const decide = (p: Project) => (p.status === 'nuevo' ? () => setAcceptingId(p.id) : undefined)
 
   return (
     <>
@@ -259,13 +271,18 @@ export function Projects() {
         onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete}
         onNoteCreate={async (v) => { await notes.insert(v) }} />
 
-      <Modal open={!!viewing} title={viewing ? projectName(viewing) : ''} onClose={() => setViewingId(null)}>
+      <Modal open={!!viewing} title={viewing ? projectName(viewing) : ''} onClose={() => setViewingId(null)}
+        actions={viewing && (
+          <button type="button" onClick={() => openEdit(viewing)} className="btn-icon shrink-0"
+            aria-label={`Editar ${projectName(viewing)}`} title="Editar">
+            <Pencil size={17} />
+          </button>
+        )}>
         {viewing && (
           <ProjectDetail project={viewing} serviceById={serviceById} packageById={packageById} notes={viewingNotes} notesError={notes.error}
             onStatusChange={(status) => changeStatus(viewing, status)} onDecide={decide(viewing)}
             onTogglePaid={(payment_milestones) => projects.update(viewing.id, { payment_milestones })}
-            onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete}
-            onEdit={() => openEdit(viewing)} />
+            onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete} />
         )}
       </Modal>
 
@@ -279,7 +296,7 @@ export function Projects() {
         onCancel={() => { setToDelete(null); setDeleteError(null) }}
         onConfirm={async () => { if (toDelete) await deleteProject(toDelete) }} />
 
-      <AcceptProjectDialog project={accepting} onClose={() => setAccepting(null)}
+      <AcceptProjectDialog project={accepting} onClose={() => setAcceptingId(null)}
         onAccept={async (p, repoName) => { await acceptProject(p, repoName); await projects.reload() }}
         onReject={removeProject} />
     </>

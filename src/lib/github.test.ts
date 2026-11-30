@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { REPO_NAME_RE, repoDescription, slugRepo } from './github'
+import { REPO_NAME_RE, parseGithubRepo, repoDescription, slugRepo } from './github'
+
+describe('parseGithubRepo', () => {
+  it('reconoce enlaces de repos de GitHub', () => {
+    expect(parseGithubRepo('https://github.com/JaviClauger/restaurante-martin')).toEqual({ owner: 'JaviClauger', repo: 'restaurante-martin' })
+    expect(parseGithubRepo('github.com/a/b.git')).toEqual({ owner: 'a', repo: 'b' })
+    expect(parseGithubRepo('https://github.com/a/web.v2/tree/main')).toEqual({ owner: 'a', repo: 'web.v2' })
+  })
+
+  it('ignora lo que no es un repo', () => {
+    expect(parseGithubRepo('')).toBeNull()
+    expect(parseGithubRepo('https://gitlab.com/a/b')).toBeNull()
+    expect(parseGithubRepo('https://github.com/solo-usuario')).toBeNull()
+  })
+})
 
 describe('repoDescription', () => {
   it('quita saltos de línea y caracteres de control', () => {

@@ -47,16 +47,16 @@ export function AcceptProjectDialog({ project: p, onClose, onAccept, onReject }:
   }
 
   return (
-    <Modal open={!!p} size="sm" title={`Proyecto nuevo · ${name}`} onClose={() => { if (!busy) onClose() }}>
+    <Modal open={!!p} size="sm" title={name} onClose={() => { if (!busy) onClose() }}>
       {confirmReject ? (
         <>
           <p className="mb-6 text-sm text-muted [overflow-wrap:anywhere]">
             Se eliminará «{name}» con sus notas y adjuntos. Esta acción no se puede deshacer.
           </p>
           {error && <p role="alert" className="mb-4 text-sm text-danger [overflow-wrap:anywhere]">{error}</p>}
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => { setConfirmReject(false); setError(null) }} disabled={!!busy} className="btn-ghost flex-1 sm:flex-none">Volver</button>
-            <button type="button" onClick={() => run('reject')} disabled={!!busy} className="btn-danger flex-1 sm:flex-none">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => { setConfirmReject(false); setError(null) }} disabled={!!busy} className="btn-ghost">Volver</button>
+            <button type="button" onClick={() => run('reject')} disabled={!!busy} className="btn-danger whitespace-nowrap">
               {busy === 'reject' ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Eliminar proyecto
             </button>
           </div>
@@ -64,7 +64,7 @@ export function AcceptProjectDialog({ project: p, onClose, onAccept, onReject }:
       ) : (
         <>
           <p className="mb-4 text-sm text-muted">
-            Si lo aceptas, pasa a <strong className="text-ghost">En desarrollo</strong>
+            <strong className="text-ghost">Proyecto nuevo.</strong> Si lo aceptas, pasa a <strong className="text-ghost">En desarrollo</strong>
             {hasRepo ? ' con el repositorio que ya tiene enlazado.' : ' y se crea su repositorio privado en tu cuenta de GitHub.'}
             {' '}Si lo rechazas, se elimina.
           </p>
@@ -81,10 +81,10 @@ export function AcceptProjectDialog({ project: p, onClose, onAccept, onReject }:
           )}
           {error && <p role="alert" className="mb-4 text-sm text-danger [overflow-wrap:anywhere]">{error}</p>}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => { setConfirmReject(true); setError(null) }} disabled={!!busy} className="btn-danger">
+            <button type="button" onClick={() => { setConfirmReject(true); setError(null) }} disabled={!!busy} className="btn-danger sm:mr-auto">
               <Trash2 size={16} /> Rechazar
             </button>
-            <button type="button" onClick={() => run('accept')} disabled={!!busy || !validName} className="btn-primary">
+            <button type="button" onClick={() => run('accept')} disabled={!!busy || !validName} className="btn-primary whitespace-nowrap">
               {busy === 'accept' ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
               {hasRepo ? 'Aceptar' : 'Aceptar y crear repo'}
             </button>

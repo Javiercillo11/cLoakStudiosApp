@@ -33,11 +33,14 @@ interface Props {
    * 'sm': confirmaciones y avisos breves, ajustados a su contenido.
    */
   size?: 'form' | 'sm'
+  /** Botones de icono junto a la X de cerrar (p. ej. editar) */
+  actions?: ReactNode
 }
 
-export function Modal({ open, title, onClose, children, size = 'form' }: Props) {
+export function Modal({ open, title, onClose, children, size = 'form', actions }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const headerActionsRef = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
   openRef.current = open
 
@@ -52,9 +55,9 @@ export function Modal({ open, title, onClose, children, size = 'form' }: Props) 
     if (!d) return
     if (open && !d.open) {
       d.showModal()
-      // showModal enfoca el primer botón (la X) y se ve marcado. Si nada pide el foco (autoFocus),
-      // se enfoca el propio diálogo: el teclado sigue funcionando y la X no aparece resaltada.
-      if (document.activeElement === closeRef.current) d.focus({ preventScroll: true })
+      // showModal enfoca el primer botón de la cabecera (lápiz o X) y se ve marcado. Si nada pide el foco (autoFocus),
+      // se enfoca el propio diálogo: el teclado sigue funcionando y el botón no aparece resaltado.
+      if (headerActionsRef.current?.contains(document.activeElement)) d.focus({ preventScroll: true })
     }
     if (!open && d.open) d.close()
   }, [open])
@@ -86,9 +89,12 @@ export function Modal({ open, title, onClose, children, size = 'form' }: Props) 
         <div className="flex h-full max-h-[inherit] flex-col">
           <div className="flex items-start justify-between gap-3 px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
             <h2 className="line-clamp-2 min-w-0 pt-1.5 text-xl font-semibold">{title}</h2>
-            <button ref={closeRef} onClick={onClose} className="btn-icon -mr-2 shrink-0" aria-label="Cerrar">
-              <X size={18} />
-            </button>
+            <div ref={headerActionsRef} className="-mr-2 flex shrink-0 items-center gap-0.5">
+              {actions}
+              <button ref={closeRef} onClick={onClose} className="btn-icon shrink-0" aria-label="Cerrar">
+                <X size={18} />
+              </button>
+            </div>
           </div>
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6">
             {children}

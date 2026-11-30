@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Briefcase, CheckCircle2, Package, ChevronRight, Circle, ExternalLink, FileSignature, Github, MapPin, Paperclip, Pencil, Phone, Receipt, StickyNote, UserRound } from 'lucide-react'
+import { Briefcase, CheckCircle2, Package, ChevronRight, Circle, ExternalLink, FileSignature, Github, MapPin, Paperclip, Phone, Receipt, StickyNote, UserRound } from 'lucide-react'
 import { PAYMENT_METHOD_LABEL, type Note, type PaymentMilestone, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
 import { paymentSummary } from '../lib/milestones'
 import { itemsSum, priceBreakdown } from '../lib/pricing'
@@ -80,7 +80,6 @@ interface Props {
   onTogglePaid: (milestones: PaymentMilestone[]) => Promise<void>
   onNoteSave: (id: string, values: Partial<Note>) => Promise<void>
   onNoteDelete: (n: Note) => void
-  onEdit: () => void
 }
 
 /** Enlace externo del proyecto (repo o producción) */
@@ -106,7 +105,7 @@ function ProjectLink({ href, icon, label }: { href: string; icon: ReactNode; lab
   )
 }
 
-export function ProjectDetail({ project: p, serviceById, packageById, notes, notesError, onStatusChange, onDecide, onTogglePaid, onNoteSave, onNoteDelete, onEdit }: Props) {
+export function ProjectDetail({ project: p, serviceById, packageById, notes, notesError, onStatusChange, onDecide, onTogglePaid, onNoteSave, onNoteDelete }: Props) {
   const milestones = p.payment_milestones ?? []
   /** Nota abierta en grande (móvil) */
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
@@ -266,7 +265,7 @@ export function ProjectDetail({ project: p, serviceById, packageById, notes, not
         {notesError ? (
           <p className="text-sm text-danger">{notesError}</p>
         ) : notes.length === 0 ? (
-          <p className="text-sm text-muted">Este proyecto no tiene notas. Créalas desde «Editar» o desde la pantalla Notas.</p>
+          <p className="text-sm text-muted">Este proyecto no tiene notas. Créalas desde el lápiz de editar (arriba) o desde la pantalla Notas.</p>
         ) : (
           <>
             {/* Móvil: vista previa; al pulsar se abre la nota completa para leerla y editarla */}
@@ -302,14 +301,6 @@ export function ProjectDetail({ project: p, serviceById, packageById, notes, not
       <Block id="pd-files" title="Ficheros adjuntos" icon={<Paperclip size={16} />}>
         <AttachmentsPanel idPrefix="pd-files" owner={{ kind: 'project', id: p.id }} />
       </Block>
-
-      {/* Botón flotante: siempre visible abajo a la derecha mientras se desplaza el detalle */}
-      <div className="pointer-events-none sticky bottom-0 -mb-1 -mt-3 flex justify-end pt-2">
-        <button onClick={onEdit}
-          className="btn-primary pointer-events-auto shadow-lg shadow-black/50 ring-1 ring-white/10">
-          <Pencil size={16} /> Editar
-        </button>
-      </div>
     </div>
   )
 }
