@@ -7,7 +7,8 @@ const DURATION = 1400
 const REDUCED = 300
 
 /**
- * Pantalla de arranque: logo en el centro y una línea de progreso debajo, como el loader de la web inmersiva.
+ * Pantalla de arranque: el logo tal cual (símbolo y nombre) y una línea de progreso debajo, como la portada de la web,
+ * sobre el fondo oscuro de la app.
  * El progreso avanza en tramos irregulares (como una carga real) y solo llega al final cuando la sesión está lista.
  */
 export function Splash() {
@@ -53,15 +54,14 @@ export function Splash() {
 
   return (
     <div className={`splash ${phase === 'leaving' ? 'splash-leave' : ''}`} role="status" aria-live="polite">
-      <LogoSymbol size={72} className="splash-logo" />
+      {/* Igual que la portada de la web: símbolo y nombre en una línea, y debajo la barra fina */}
+      <div className="splash-brand" aria-hidden="true">
+        <LogoSymbol size={56} className="splash-logo" />
+        <p className="splash-name">cLoak <span>Studios</span></p>
+      </div>
       <div className="splash-bar" aria-hidden="true">
         <span style={{ transform: `scaleX(${Math.max(0.04, shown)})` }} />
       </div>
-      <p className="splash-line" aria-hidden="true">
-        <span>cLoak</span>
-        <span className="splash-sep">—</span>
-        <span>Studios</span>
-      </p>
       <span className="sr-only">Cargando la aplicación, {Math.round(shown * 100)} %</span>
     </div>
   )

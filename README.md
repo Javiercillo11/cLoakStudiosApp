@@ -96,3 +96,7 @@ Si se cambian las claves VAPID, cada dispositivo debe volver a activar los aviso
 La web (`cLoakStudiosWeb`, `src/lib/analytics/track-view.ts`) llama a `rpc/track_view` una vez por página vista,
 sin cookies ni datos personales (solo la ruta y la hora). No cuenta en desarrollo, navegadores automatizados ni con
 *Do Not Track*. Límite: 3000 visitas/hora. La app lee los datos con `page_views_stats()`.
+
+Con `014_page_view_metrics.sql` cada visita guarda además, sin IP ni identificadores, el país (cabecera `cf-ipcountry`
+de Cloudflare), el dominio de origen, el tipo de dispositivo, el navegador y el idioma; Administración los muestra
+junto con el reparto por hora y día de la semana, la comparación con el periodo anterior y la conversión a solicitudes.

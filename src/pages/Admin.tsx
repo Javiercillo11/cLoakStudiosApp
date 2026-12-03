@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Activity, CircleCheck, Database, Eye, HardDrive, ShieldAlert, TriangleAlert } from 'lucide-react'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AdminHeader } from '../components/AdminTabs'
 import { StateMessage } from '../components/StateMessage'
 import { UsageBar } from '../components/UsageBar'
 import { STORAGE_QUOTA_BYTES, STORAGE_WARN_RATIO, storageUsedBytes } from '../lib/attachments'
-import { DB_QUOTA_BYTES, PAUSE_AFTER_DAYS, fetchDbSize, fetchViewStats, fillDays, riskLevel, sumLast, type Risk, type ViewStats } from '../lib/admin'
+import { DB_QUOTA_BYTES, LABELS, PAUSE_AFTER_DAYS, fetchDbSize, fetchViewStats, fillDays, fillHours, fillWeekdays, riskLevel, sumLast, trend, type Breakdown, type Risk, type ViewStats } from '../lib/admin'
 
 const DAYS = 30
 const dayFmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' })
@@ -32,8 +32,64 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
   )
 }
 
+const TOOLTIP = {
+  cursor: { fill: 'rgba(255,255,255,0.05)' },
+  contentStyle: { background: '#18181B', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: '#F4F4F5' },
+  labelStyle: { color: '#A1A1AA' },
+  itemStyle: { color: '#F4F4F5' },
+}
+
+/** Lista con barras proporcionales: páginas, países, origen, dispositivo… */
+function Bars({ title, rows, total, mono }: { title: string; rows: { key: string; label: string; views: number }[]; total?: number; mono?: boolean }) {
+  const max = Math.max(1, ...rows.map((r) => r.views))
+  return (
+    <div className="min-w-0">
+      <h3 className="eyebrow mb-3">{title}</h3>
+      {rows.length === 0 ? <p className="text-sm text-muted">Sin datos todavía.</p> : (
+        <ul className="flex flex-col gap-2.5">
+          {rows.map((r) => (
+            <li key={r.key} className="text-sm">
+              <div className="mb-1 flex justify-between gap-3">
+                <span className={`min-w-0 truncate text-xs text-ghost ${mono ? 'font-mono' : ''}`} title={r.label}>{r.label}</span>
+                <span className="shrink-0 font-mono text-xs text-muted">
+                  {nf.format(r.views)}{total ? ` · ${Math.round((r.views / total) * 100)} %` : ''}
+                </span>
+              </div>
+              <div className="h-1 overflow-hidden rounded-full bg-white/5">
+                <div className="h-full rounded-full bg-violet/70" style={{ width: `${(r.views / max) * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+const rowsOf = (b: Breakdown, label: (k: string) => string) => b.map((x) => ({ key: x.key || '—', label: label(x.key), views: Number(x.views) }))
+
+/** Barras pequeñas para el reparto por hora y por día de la semana */
+function MiniBars({ title, data, xKey, tick }: { title: string; data: Record<string, number | string>[]; xKey: string; tick?: (v: number | string) => string }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="eyebrow mb-3">{title}</h3>
+      <div className="h-36" role="img" aria-label={`${title}: ${data.filter((d) => Number(d.views) > 0).map((d) => `${tick ? tick(d[xKey]) : d[xKey]} ${d.views}`).join(', ')}`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 4, right: 4, left: -28, bottom: 0 }}>
+            <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
+            <XAxis dataKey={xKey} tickFormatter={tick} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={10} tick={{ fill: '#A1A1AA', fontSize: 11 }} />
+            <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#A1A1AA', fontSize: 11 }} />
+            <Tooltip {...TOOLTIP} labelFormatter={(v) => (tick ? tick(v as number | string) : String(v))} />
+            <Bar dataKey="views" name="Visitas" fill="#8B5CF6" radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
 const missingMigration = (msg: string) =>
-  /page_views|admin_db_size|function|schema cache/i.test(msg) ? 'Falta ejecutar supabase/migrations/011_page_views.sql en Supabase.' : msg
+  /page_views|admin_db_size|function|schema cache/i.test(msg) ? 'Falta ejecutar supabase/migrations/011_page_views.sql (y 014_page_view_metrics.sql) en Supabase.' : msg
 
 export function Admin() {
   const [storage, setStorage] = useState<number | null>(null)
@@ -52,6 +108,9 @@ export function Admin() {
   }, [])
 
   const series = useMemo(() => (views ? fillDays(views.by_day, DAYS) : []), [views])
+  const hours = useMemo(() => (views ? fillHours(views.by_hour) : []), [views])
+  const weekdays = useMemo(() => (views ? fillWeekdays(views.by_weekday) : []), [views])
+  const change = views ? trend(views.total, views.prev_total) : null
   const risk = riskLevel({
     dbRatio: db === null ? null : db / DB_QUOTA_BYTES,
     storageRatio: storage === null ? null : storage / STORAGE_QUOTA_BYTES,
@@ -108,10 +167,15 @@ export function Admin() {
             <StateMessage title="Cargando…" />
           ) : (
             <>
-              <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
                 <Kpi label="Hoy" value={nf.format(sumLast(series, 1))} />
                 <Kpi label="7 días" value={nf.format(sumLast(series, 7))} />
-                <Kpi label={`${DAYS} días`} value={nf.format(views.total)} />
+                <Kpi label={`${DAYS} días`} value={nf.format(views.total)}
+                  hint={change === null ? undefined : `${change > 0 ? '+' : ''}${change} % frente a los ${DAYS} anteriores`} />
+                {views.by_country !== null && (
+                  <Kpi label="Solicitudes" value={nf.format(views.leads)}
+                    hint={views.total > 0 ? `${((views.leads / views.total) * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} % de las visitas` : undefined} />
+                )}
                 <Kpi label="Última visita" value={views.last_view ? dateTimeFmt.format(new Date(views.last_view)) : '—'} />
               </div>
 
@@ -148,24 +212,34 @@ export function Admin() {
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
-                  <div>
-                    <h3 className="eyebrow mb-3">Páginas más vistas</h3>
-                    <ul className="flex flex-col gap-2.5">
-                      {views.top.map((t) => (
-                        <li key={t.path} className="text-sm">
-                          <div className="mb-1 flex justify-between gap-3">
-                            <span className="min-w-0 truncate font-mono text-xs text-ghost" title={t.path}>{t.path}</span>
-                            <span className="shrink-0 font-mono text-xs text-muted">{nf.format(t.views)}</span>
-                          </div>
-                          <div className="h-1 overflow-hidden rounded-full bg-white/5">
-                            <div className="h-full rounded-full bg-violet/70" style={{ width: `${(t.views / views.top[0].views) * 100}%` }} />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <Bars title="Páginas más vistas" mono rows={views.top.map((t) => ({ key: t.path, label: t.path, views: t.views }))} />
                 </div>
               )}
+
+              {/* Quién visita: país, origen, dispositivo… (migración 014) */}
+              {views.total > 0 && (views.by_country === null ? (
+                <p className="mt-6 border-t border-white/5 pt-5 text-sm text-muted">
+                  Para ver el país, el origen y el dispositivo de las visitas, ejecuta
+                  <code className="mx-1 font-mono text-xs text-ghost">supabase/migrations/014_page_view_metrics.sql</code>
+                  en Supabase.
+                </p>
+              ) : (
+                <div className="mt-6 flex flex-col gap-6 border-t border-white/5 pt-5">
+                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                    <Bars title="Países" total={views.total} rows={rowsOf(views.by_country, LABELS.country)} />
+                    <Bars title="Origen" total={views.total} rows={rowsOf(views.by_referrer, LABELS.referrer)} />
+                    <Bars title="Dispositivo" total={views.total} rows={rowsOf(views.by_device, LABELS.device)} />
+                    <Bars title="Navegador" total={views.total} rows={rowsOf(views.by_browser, LABELS.browser)} />
+                    <Bars title="Idioma del navegador" total={views.total} rows={rowsOf(views.by_lang, LABELS.lang)} />
+                    <MiniBars title="Día de la semana" data={weekdays} xKey="label" />
+                  </div>
+                  <MiniBars title="Hora del día (hora peninsular)" data={hours} xKey="hour" tick={(h) => `${h} h`} />
+                  <p className="text-xs text-muted">
+                    Sin cookies, IP ni identificadores: solo categorías agregadas. «Sin dato» son visitas anteriores a esta
+                    medición o navegadores que no la envían.
+                  </p>
+                </div>
+              ))}
             </>
           )}
         </section>

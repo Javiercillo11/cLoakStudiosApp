@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fillDays, riskLevel, sumLast } from './admin'
+import { LABELS, fillDays, fillHours, fillWeekdays, flag, riskLevel, sumLast, trend } from './admin'
 
 describe('fillDays', () => {
   it('rellena con 0 los días sin visitas y acaba hoy', () => {
@@ -22,5 +22,28 @@ describe('riskLevel', () => {
   it('alto al 95 %; sin datos no hay alarma', () => {
     expect(riskLevel({ dbRatio: 0, storageRatio: 0.96 })).toBe('high')
     expect(riskLevel({ dbRatio: null, storageRatio: null })).toBe('ok')
+  })
+})
+
+describe('métricas de visitas', () => {
+  it('trend compara con el periodo anterior', () => {
+    expect(trend(150, 100)).toBe(50)
+    expect(trend(50, 100)).toBe(-50)
+    expect(trend(10, 0)).toBeNull()
+  })
+  it('fillHours y fillWeekdays completan los huecos', () => {
+    const h = fillHours([{ hour: 9, views: 3 }])
+    expect(h).toHaveLength(24)
+    expect(h[9].views).toBe(3)
+    expect(h[10].views).toBe(0)
+    expect(fillWeekdays([{ dow: 7, views: 2 }]).map((x) => x.views)).toEqual([0, 0, 0, 0, 0, 0, 2])
+  })
+  it('etiquetas: bandera y nombre del país, y textos para la clave vacía', () => {
+    expect(flag('ES')).toBe('🇪🇸')
+    expect(flag('')).toBe('')
+    expect(LABELS.country('ES')).toContain('España')
+    expect(LABELS.country('')).toBe('Sin dato')
+    expect(LABELS.referrer('')).toBe('Directo o sin dato')
+    expect(LABELS.device('movil')).toBe('Móvil')
   })
 })
