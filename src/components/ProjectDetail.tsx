@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Briefcase, CheckCircle2, Package, ChevronRight, Circle, ExternalLink, FileSignature, Github, MapPin, Paperclip, Phone, Receipt, StickyNote, UserRound } from 'lucide-react'
-import { PAYMENT_METHOD_LABEL, type Note, type PaymentMilestone, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
+import { PAYMENT_METHOD_LABEL, type Material, type Note, type PaymentMilestone, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
 import { paymentSummary } from '../lib/milestones'
+import { materialsSum } from '../lib/materials'
 import { itemsSum, priceBreakdown } from '../lib/pricing'
 import { formatDate, formatEUR, formatPct } from '../lib/format'
 import { ServiceIcon } from '../lib/serviceIcons'
@@ -72,6 +73,7 @@ interface Props {
   project: Project
   serviceById: Map<string, Service>
   packageById: Map<string, ServicePackage>
+  materialById: Map<string, Material>
   notes: Note[]
   notesError: string | null
   onStatusChange: (status: ProjectStatus) => void
@@ -105,14 +107,14 @@ function ProjectLink({ href, icon, label }: { href: string; icon: ReactNode; lab
   )
 }
 
-export function ProjectDetail({ project: p, serviceById, packageById, notes, notesError, onStatusChange, onDecide, onTogglePaid, onNoteSave, onNoteDelete }: Props) {
+export function ProjectDetail({ project: p, serviceById, packageById, materialById, notes, notesError, onStatusChange, onDecide, onTogglePaid, onNoteSave, onNoteDelete }: Props) {
   const milestones = p.payment_milestones ?? []
   /** Nota abierta en grande (móvil) */
   const [openNoteId, setOpenNoteId] = useState<string | null>(null)
   const openNote = notes.find((n) => n.id === openNoteId) ?? null
   const extras = p.extra_charges ?? []
   const servicesSum = itemsSum(p.project_services.map((x) => x.service_id), (p.project_packages ?? []).map((x) => x.package_id), serviceById, packageById)
-  const price = priceBreakdown(servicesSum, extras, Number(p.discount_pct ?? 0))
+  const price = priceBreakdown(servicesSum, extras, Number(p.discount_pct ?? 0), materialsSum(p.project_materials ?? [], materialById))
   const summary = paymentSummary(Number(p.total_price), milestones)
   const location = [p.postal_code, p.city].filter((x) => x?.trim()).join(' ')
   const fullPlace = [location, p.province].filter((x) => x?.trim()).join(', ')
@@ -188,6 +190,19 @@ export function ProjectDetail({ project: p, serviceById, packageById, notes, not
               <ProjectItems project={p} serviceById={serviceById} packageById={packageById} />
             </dd>
           </div>
+          {(p.project_materials ?? []).length > 0 && (
+            <div className="col-span-2 sm:col-span-3">
+              <dt className="eyebrow mb-1.5">Material adicional</dt>
+              <dd className="flex flex-wrap gap-1">
+                {(p.project_materials ?? []).map(({ material_id, quantity }) => (
+                  <span key={material_id} className="inline-flex items-center gap-1.5 rounded-md bg-white/5 px-2 py-0.5 text-xs text-ghost/90">
+                    <ServiceIcon name={materialById.get(material_id)?.icon} size={12} className="text-violet-soft" />
+                    {materialById.get(material_id)?.name ?? '…'} <span className="font-mono text-muted">× {quantity}</span>
+                  </span>
+                ))}
+              </dd>
+            </div>
+          )}
           <div className="col-span-2 sm:col-span-3">
             <dt className="eyebrow mb-1">Descripción</dt>
             <dd className="whitespace-pre-line text-sm leading-relaxed text-ghost/90 [overflow-wrap:anywhere]">{dash(p.description)}</dd>
@@ -199,6 +214,12 @@ export function ProjectDetail({ project: p, serviceById, packageById, notes, not
             <dt className="text-muted">Suma de servicios</dt>
             <dd className="font-mono">{formatEUR(price.services)}</dd>
           </div>
+          {price.materials > 0 && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Material adicional</dt>
+              <dd className="font-mono">+ {formatEUR(price.materials)}</dd>
+            </div>
+          )}
           {extras.map((x) => (
             <div key={x.id} className="flex justify-between gap-3">
               <dt className="min-w-0 truncate text-muted">{x.description}</dt>
@@ -207,7 +228,10 @@ export function ProjectDetail({ project: p, serviceById, packageById, notes, not
           ))}
           {price.discountPct > 0 && (
             <div className="flex justify-between gap-3">
-              <dt className="text-muted">Descuento {formatPct(price.discountPct)}</dt>
+              <dt className="text-muted">
+                Descuento {formatPct(price.discountPct)}
+                {p.discount_code && <span className="ml-2 rounded-md bg-violet/15 px-2 py-0.5 font-mono text-xs text-ghost [overflow-wrap:anywhere]">{p.discount_code}</span>}
+              </dt>
               <dd className="font-mono text-[#FCD34D]">− {formatEUR(price.discount)}</dd>
             </div>
           )}

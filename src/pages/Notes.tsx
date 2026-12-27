@@ -4,7 +4,7 @@ import { Briefcase, ChevronDown, Plus, StickyNote, UserRound } from 'lucide-reac
 import { useTable } from '../hooks/useTable'
 import type { Note, NoteColor, Project } from '../lib/types'
 import { NOTE_COLORS } from '../lib/noteColors'
-import { PageHeader } from '../components/PageHeader'
+import { ProjectsHeader } from '../components/ProjectsTabs'
 import { StateMessage } from '../components/StateMessage'
 import { Modal } from '../components/Modal'
 import { Dropdown } from '../components/Dropdown'
@@ -187,7 +187,7 @@ export function Notes() {
 
   return (
     <>
-      <PageHeader eyebrow="Ideas y recordatorios" title="Notas"
+      <ProjectsHeader eyebrow="Ideas y recordatorios" title="Notas"
         action={<button onClick={() => setCreating(true)} className="btn-primary"><Plus size={16} /> Nueva nota</button>} />
       {error ? (
         <StateMessage title="No se pudieron cargar las notas" tone="error">{error}</StateMessage>

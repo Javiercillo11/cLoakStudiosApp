@@ -57,6 +57,8 @@ export interface Project {
   project_services: { service_id: string }[]
   /** Paquetes contratados (migración 013) */
   project_packages: { package_id: string }[]
+  /** Material adicional con su cantidad (migración 015). Suma al precio: cantidad × precio por unidad. */
+  project_materials?: ProjectMaterial[]
   // Contacto
   phone: string
   province: string
@@ -71,6 +73,8 @@ export interface Project {
   extra_charges: ExtraCharge[]
   /** % de descuento sobre servicios + cargos (0–100, 2 decimales) */
   discount_pct: number
+  /** Código con el que se aplicó; '' si se puso a mano (migración 021) */
+  discount_code?: string
   // Enlaces ('' si no hay)
   repo_url: string
   prod_url: string
@@ -83,6 +87,63 @@ export interface ServicePackage {
   discount_pct: number
   created_at: string
   package_services: { service_id: string }[]
+}
+
+/** Material adicional del catálogo (QR, NFC, tarjetas…) */
+export interface Material {
+  id: string
+  name: string
+  description: string
+  icon: string
+  /** Precio por unidad en € (migración 017) */
+  price: number
+  created_at: string
+}
+
+export interface ProjectMaterial {
+  material_id: string
+  quantity: number
+}
+
+/** Color del contador sobre un cartel */
+export type Ink = 'dark' | 'light'
+
+/** Anuncio de la web (migración 018) */
+export interface Announcement {
+  id: string
+  name: string
+  code: string
+  discount_pct: number
+  starts_at: string
+  ends_at: string
+  /** Rutas en el bucket público "announcements" */
+  image_pc: string
+  image_mobile: string
+  ink_pc: Ink
+  ink_mobile: Ink
+  created_at: string
+}
+
+/** Código de descuento sin fecha (migración 019) */
+export interface DiscountCode {
+  id: string
+  /** Siempre en mayúsculas */
+  code: string
+  discount_pct: number
+  enabled: boolean
+  created_at: string
+}
+
+export interface Expense {
+  id: string
+  name: string
+  store: string
+  quantity: number
+  /** Precio total pagado (€). La cantidad es informativa: no lo multiplica, pese al nombre de la columna. */
+  unit_price: number
+  /** Día del gasto (YYYY-MM-DD) */
+  spent_on: string
+  created_at: string
 }
 
 /** Carpeta (un nivel) dentro de una sección de Documentación */
@@ -174,5 +235,8 @@ export interface Lead {
   phone: string
   message: string
   details: LeadDetail[]
+  /** Código escrito en el formulario ('' si no hay) y el % que valía al recibirlo: 0 = no era válido (migración 019) */
+  discount_code?: string
+  discount_pct?: number
   project_id: string | null
 }

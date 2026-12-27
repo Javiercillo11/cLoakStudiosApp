@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { discountToStored, emptyExtra, extrasToStored, itemsSum, packagePrice, priceBreakdown, validatePricing } from './pricing'
+import { activeCode, discountToStored, emptyExtra, extrasToStored, itemsSum, packagePrice, priceBreakdown, validatePricing } from './pricing'
 
 const x = (description: string, amount: string) => ({ ...emptyExtra(description), amount })
 
 describe('priceBreakdown', () => {
   it('servicios + cargos − 10 % de descuento', () => {
     const b = priceBreakdown(1000, [x('Dietas', '150'), x('Kilometraje', '50')], '10')
-    expect(b).toEqual({ services: 1000, extras: 200, subtotal: 1200, discountPct: 10, discount: 120, total: 1080 })
+    expect(b).toEqual({ services: 1000, materials: 0, extras: 200, subtotal: 1200, discountPct: 10, discount: 120, total: 1080 })
   })
   it('sin descuento ni cargos, el total es la suma de servicios', () => {
     expect(priceBreakdown(2500, [], '').total).toBe(2500)
@@ -59,6 +59,12 @@ describe('packagePrice', () => {
   })
 })
 
+describe('material adicional en el precio', () => {
+  it('suma al subtotal y le afecta el descuento', () => {
+    expect(priceBreakdown(100, [{ amount: 10 }], 10, 40)).toMatchObject({ services: 100, materials: 40, extras: 10, subtotal: 150, discount: 15, total: 135 })
+  })
+})
+
 describe('itemsSum', () => {
   const services = new Map([['a', { price: 100 }], ['b', { price: '50.50' }], ['c', { price: 200 }]])
   const packages = new Map([['p', { discount_pct: 10, package_services: [{ service_id: 'a' }, { service_id: 'c' }] }]])
@@ -68,5 +74,15 @@ describe('itemsSum', () => {
   })
   it('ids desconocidos cuentan 0', () => {
     expect(itemsSum(['x'], ['y'], services, packages)).toBe(0)
+  })
+})
+
+describe('activeCode', () => {
+  const code = { code: 'NAVIDAD10', pct: 12.5 }
+  it('se mantiene mientras el % sea el del código y se quita al cambiarlo a mano', () => {
+    expect(activeCode(code, '12,5')).toBe('NAVIDAD10')
+    expect(activeCode(code, '12,50')).toBe('NAVIDAD10')
+    for (const other of ['20', '', 'x']) expect(activeCode(code, other)).toBe('')
+    expect(activeCode(null, '10')).toBe('')
   })
 })

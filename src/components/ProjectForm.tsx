@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Briefcase, FileSignature, Package, Github, Link2, MapPin, Paperclip, Plus, Rocket, StickyNote, UserRound } from 'lucide-react'
+import { Briefcase, FileSignature, Package, Github, Link2, MapPin, Paperclip, Plus, Rocket, StickyNote, UserRound, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isValidLink, normalizeUrl } from '../lib/links'
-import type { Note, PaymentMethod, Project, Service, ServicePackage } from '../lib/types'
+import type { Material, Note, PaymentMethod, Project, Service, ServicePackage } from '../lib/types'
 import { ServiceIcon } from '../lib/serviceIcons'
 import { formatEUR, formatPct } from '../lib/format'
 import {
   assignedHundredths, toDraft, toStored, validateMilestones, type MilestoneDraft,
 } from '../lib/milestones'
+import { invalidMaterial, materialsSum, materialsToDraft, parseQuantity, type MaterialDraft } from '../lib/materials'
 import { Modal } from './Modal'
 import { Dropdown } from './Dropdown'
 import { NoteCard } from './NoteCard'
@@ -17,7 +18,7 @@ import { AttachmentsPanel, uploadPending } from './AttachmentsPanel'
 import { PricingEditor } from './PricingEditor'
 import { UnsavedChangesDialog, useWarnOnUnload } from './UnsavedChangesDialog'
 import {
-  discountToStored, extraToDraft, extrasToStored, itemsSum, packagePrice, priceBreakdown, validatePricing, type ExtraDraft,
+  activeCode, discountToStored, extraToDraft, extrasToStored, itemsSum, packagePrice, priceBreakdown, validatePricing, type AppliedCode, type ExtraDraft,
 } from '../lib/pricing'
 
 type SectionKey = 'general' | 'business' | 'contract' | 'notes' | 'files'
@@ -28,9 +29,12 @@ type Draft = {
   description: string
   serviceIds: string[]
   packageIds: string[]
+  materials: MaterialDraft[]
   extras: ExtraDraft[]
   /** % de descuento tal cual se escribe */
   discount: string
+  /** Código del que sale ese %, o null si se pone a mano */
+  code: AppliedCode | null
   phone: string
   province: string
   city: string
@@ -43,7 +47,7 @@ type Draft = {
 }
 
 const EMPTY: Draft = {
-  client_name: '', business_name: '', description: '', serviceIds: [], packageIds: [], extras: [], discount: '',
+  client_name: '', business_name: '', description: '', serviceIds: [], packageIds: [], materials: [], extras: [], discount: '', code: null,
   phone: '', province: '', city: '', postal_code: '', address: '', payment_method: '', milestones: [],
   repo_url: '', prod_url: '',
 }
@@ -55,6 +59,7 @@ const snapshot = (d: Draft, pendingFiles: number, newNote: string) =>
 /** Campo → sección e id del input (para abrir la sección y enfocar el error) */
 const FIELD: Record<string, { section: SectionKey; input: string }> = {
   client_name: { section: 'general', input: 'p-client' },
+  materials: { section: 'business', input: 'p-materials' },
   pricing: { section: 'business', input: 'p-discount' },
   phone: { section: 'general', input: 'p-phone' },
   postal_code: { section: 'general', input: 'p-postal' },
@@ -70,6 +75,7 @@ interface Props {
   project: Project | null
   services: Service[]
   packages: ServicePackage[]
+  materials: Material[]
   notes: Note[]
   onClose: () => void
   onSaved: () => Promise<void>
@@ -77,7 +83,7 @@ interface Props {
   onNoteDelete: (n: Note) => void
   onNoteCreate: (values: Partial<Note>) => Promise<void>
   /** Solo en altas: datos de partida (p. ej. al convertir una solicitud de la web) */
-  prefill?: Partial<Pick<Draft, 'client_name' | 'business_name' | 'phone' | 'description'>>
+  prefill?: Partial<Pick<Draft, 'client_name' | 'business_name' | 'phone' | 'description' | 'discount' | 'code'>>
   /** Solo en altas: se llama en cuanto el proyecto existe en la base de datos */
   onCreated?: (id: string) => Promise<void>
 }
@@ -85,11 +91,19 @@ interface Props {
 /** En el desplegable, los paquetes van con este prefijo para distinguirlos de los servicios */
 const PKG = 'pkg:'
 
-export function ProjectForm({ open, project, services, packages, notes, onClose, onSaved, onNoteSave, onNoteDelete, onNoteCreate, prefill, onCreated }: Props) {
+export function ProjectForm({ open, project, services, packages, materials, notes, onClose, onSaved, onNoteSave, onNoteDelete, onNoteCreate, prefill, onCreated }: Props) {
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services])
   const packageById = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages])
 
+  const materialById = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials])
+
   const [draft, setDraft] = useState<Draft>(EMPTY)
+  /** Línea vacía para añadir otro material */
+  const [addingMaterial, setAddingMaterial] = useState(false)
+  /** Opciones de una línea: los materiales que no están ya en otra */
+  const materialOptions = (own?: string) => materials
+    .filter((m) => m.id === own || !draft.materials.some((x) => x.material_id === m.id))
+    .map((m) => ({ value: m.id, label: m.name, hint: `${formatEUR(Number(m.price ?? 0))}/ud.`, icon: <ServiceIcon name={m.icon} size={16} className="shrink-0 text-violet-soft" /> }))
   const [sections, setSections] = useState<Record<SectionKey, boolean>>({ general: true, business: false, contract: false, notes: false, files: false })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [showErrors, setShowErrors] = useState(false)
@@ -113,8 +127,10 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
         description: project.description,
         serviceIds: ids,
         packageIds: (project.project_packages ?? []).map((x) => x.package_id),
+        materials: materialsToDraft(project.project_materials),
         extras: (project.extra_charges ?? []).map(extraToDraft),
         discount: Number(project.discount_pct) ? String(Number(project.discount_pct)).replace('.', ',') : '',
+        code: project.discount_code ? { code: project.discount_code, pct: Number(project.discount_pct) } : null,
         phone: project.phone ?? '',
         province: project.province ?? '',
         city: project.city ?? '',
@@ -139,6 +155,7 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
     setFormError(null)
     setPendingFiles([])
     setNewNote('')
+    setAddingMaterial(false)
     setCreatedId(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, project?.id])
@@ -159,13 +176,20 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
     packageIds: values.filter((v) => v.startsWith(PKG)).map((v) => v.slice(PKG.length)),
   }))
 
-  /** Precio total calculado: (servicios + cargos) − descuento */
-  const breakdown = priceBreakdown(itemsSum(draft.serviceIds, draft.packageIds, serviceById, packageById), draft.extras, draft.discount)
+  /** Precio total calculado: (servicios + material + cargos) − descuento */
+  const breakdown = priceBreakdown(itemsSum(draft.serviceIds, draft.packageIds, serviceById, packageById), draft.extras, draft.discount,
+    materialsSum(draft.materials, materialById))
+  const code = activeCode(draft.code, draft.discount)
   const toggle = (k: SectionKey) => setSections((s) => ({ ...s, [k]: !s[k] }))
 
   const validate = (d: Draft) => {
     const e: Record<string, string> = {}
     if (!d.client_name.trim()) e.client_name = 'El nombre del cliente es obligatorio.'
+    const badMaterial = invalidMaterial(d.materials)
+    if (badMaterial) {
+      e.materials = 'La cantidad debe ser un número entero desde 1.'
+      FIELD.materials.input = `p-mat-${badMaterial.material_id}`
+    }
     const pv = validatePricing(d.extras, d.discount)
     if (!pv.valid) {
       e.pricing = pv.discount ?? 'Revisa los cargos adicionales.'
@@ -229,6 +253,7 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
         payment_milestones: toStored(draft.milestones),
         extra_charges: extrasToStored(draft.extras),
         discount_pct: discountToStored(draft.discount),
+        ...(code || project?.discount_code ? { discount_code: code } : {}),
         total_price: breakdown.total,
         repo_url: normalizeUrl(draft.repo_url),
         prod_url: normalizeUrl(draft.prod_url),
@@ -241,6 +266,8 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
         if (del.error) throw del.error
         const delPk = await supabase.from('project_packages').delete().eq('project_id', id)
         if (delPk.error) throw delPk.error
+        const delMt = await supabase.from('project_materials').delete().eq('project_id', id)
+        if (delMt.error) throw delMt.error
       } else {
         // Los proyectos nuevos siempre empiezan en estado "Nuevo"
         const { data, error } = await supabase.from('projects').insert({ ...values, status: 'nuevo' }).select('id').single()
@@ -259,6 +286,12 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
         const { error } = await supabase
           .from('project_packages')
           .insert(draft.packageIds.map((package_id) => ({ project_id: id, package_id })))
+        if (error) throw error
+      }
+      if (draft.materials.length) {
+        const { error } = await supabase
+          .from('project_materials')
+          .insert(draft.materials.map((m) => ({ project_id: id, material_id: m.material_id, quantity: parseQuantity(m.quantity) ?? 1 })))
         if (error) throw error
       }
       const problems: string[] = []
@@ -285,7 +318,8 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
       }
       onClose()
     } catch (err) {
-      setFormError((err as Error).message)
+      const msg = (err as Error).message
+      setFormError(/discount_code/.test(msg) ? 'Falta ejecutar la migración supabase/migrations/021_project_discount_code.sql en Supabase.' : msg)
     } finally {
       setSaving(false)
     }
@@ -395,13 +429,59 @@ export function ProjectForm({ open, project, services, packages, notes, onClose,
               value={[...draft.packageIds.map((id) => PKG + id), ...draft.serviceIds]} onChange={setItems} />
           )}
 
+          <label id="p-materials-label" className="label mt-4" htmlFor="p-materials">Material adicional <span className="font-normal">(opcional)</span></label>
+          {materials.length === 0 && draft.materials.length === 0 ? (
+            <p className="text-sm text-muted">No hay material. Créalo en la pantalla Servicios.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {/* Una línea por material: desplegable + cantidad */}
+              {draft.materials.map((m, i) => {
+                const name = materialById.get(m.material_id)?.name ?? 'material'
+                const bad = showErrors && parseQuantity(m.quantity) === null
+                return (
+                  <div key={m.material_id} className="flex items-center gap-1.5 sm:gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Dropdown id={i === 0 ? 'p-materials' : `p-materials-${i}`} labelId="p-materials-label"
+                        options={materialOptions(m.material_id)} value={m.material_id}
+                        onChange={(id) => set('materials', draft.materials.map((x) => (x === m ? { ...x, material_id: id } : x)))} />
+                    </div>
+                    <input id={`p-mat-${m.material_id}`} inputMode="numeric" maxLength={5} aria-label={`Cantidad de ${name}`}
+                      className={`input min-h-11 w-[4.25rem] shrink-0 px-2 text-right font-mono sm:w-20 sm:px-3 sm:min-h-10 ${bad ? 'border-danger' : ''}`} value={m.quantity}
+                      aria-invalid={bad || undefined} aria-describedby={bad ? 'p-materials-err' : undefined} onFocus={(e) => e.target.select()}
+                      onChange={(e) => set('materials', draft.materials.map((x) => (x === m ? { ...x, quantity: e.target.value.replace(/\D/g, '') } : x)))} />
+                    <button type="button" className="btn-icon shrink-0 hover:text-danger" aria-label={`Quitar ${name}`}
+                      onClick={() => set('materials', draft.materials.filter((x) => x !== m))}><X size={16} /></button>
+                  </div>
+                )
+              })}
+              {draft.materials.length === 0 || addingMaterial ? (
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Dropdown id={draft.materials.length ? 'p-materials-new' : 'p-materials'} labelId="p-materials-label" placeholder="Sin material adicional"
+                      options={materialOptions()} value=""
+                      onChange={(id) => { set('materials', [...draft.materials, { material_id: id, quantity: '1' }]); setAddingMaterial(false) }} />
+                  </div>
+                  <input disabled aria-label="Cantidad" placeholder="Cant." className="input min-h-11 w-[4.25rem] shrink-0 px-2 text-right font-mono sm:w-20 sm:px-3 opacity-50 sm:min-h-10" />
+                  {draft.materials.length > 0 && (
+                    <button type="button" className="btn-icon w-8 shrink-0" aria-label="Cancelar" onClick={() => setAddingMaterial(false)}><X size={16} /></button>
+                  )}
+                </div>
+              ) : materialOptions().length > 0 && (
+                <button type="button" onClick={() => setAddingMaterial(true)} className="btn-ghost min-h-9 self-start px-3 text-violet-soft">
+                  <Plus size={16} /> Añadir otro material
+                </button>
+              )}
+            </div>
+          )}
+          <FieldError id="p-materials-err" message={err('materials')} />
+
           <label className="label mt-4" htmlFor="p-desc">Descripción</label>
           <textarea id="p-desc" rows={3} className="input resize-y" value={draft.description}
             onChange={(e) => set('description', e.target.value)} />
 
           <div className="mt-5">
             <PricingEditor extras={draft.extras} onExtrasChange={(x) => set('extras', x)}
-              discount={draft.discount} onDiscountChange={(x) => set('discount', x)}
+              code={code} discount={draft.discount} onDiscountChange={(x) => set('discount', x)}
               breakdown={breakdown} showErrors={showErrors} />
           </div>
         </AccordionSection>

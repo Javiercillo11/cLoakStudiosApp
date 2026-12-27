@@ -83,7 +83,7 @@ export function Modal({ open, title, onClose, children, size = 'form', actions }
       onClick={(e) => e.target === ref.current && onClose()}
       className={`${size === 'form'
         ? 'sm:w-[min(44rem,calc(100vw-2rem))] lg:h-[min(88dvh,54rem)] lg:w-[min(60rem,calc(100vw-4rem))]'
-        : 'sm:w-[min(32rem,calc(100vw-2rem))]'} m-auto max-h-[calc(100dvh-2rem)] outline-none focus-visible:ring-0 w-[calc(100vw-2rem)] max-w-full overflow-hidden overscroll-none rounded-card border border-white/10 bg-carbon p-0 text-ghost backdrop:bg-black/70 sm:max-h-[min(90dvh,56rem)]`}
+        : 'sm:w-[min(32rem,calc(100vw-2rem))]'} m-auto max-h-[calc(100dvh-2rem)] outline-none focus-visible:ring-0 w-[calc(100vw-2rem)] max-w-full overflow-clip overscroll-none rounded-card border border-white/10 bg-carbon p-0 text-ghost backdrop:bg-black/70 sm:max-h-[min(90dvh,56rem)]`}
     >
       {open && (
         <div className="flex h-full max-h-[inherit] flex-col">
@@ -96,7 +96,7 @@ export function Modal({ open, title, onClose, children, size = 'form', actions }
               </button>
             </div>
           </div>
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6">
             {children}
           </div>
         </div>

@@ -3,7 +3,7 @@ import { newMilestoneId, parseHundredths, parsePrice } from './milestones'
 
 /**
  * Precio del proyecto (todo en céntimos enteros):
- *   subtotal = suma de servicios + cargos adicionales (dietas, kilometraje…)
+ *   subtotal = suma de servicios + material adicional + cargos adicionales (dietas, kilometraje…)
  *   descuento = subtotal × % descuento
  *   total = subtotal − descuento
  */
@@ -21,6 +21,7 @@ const toCents = (eur: number) => Math.round((Number(eur) || 0) * 100)
 
 export interface PriceBreakdown {
   services: number
+  materials: number
   extras: number
   subtotal: number
   discountPct: number
@@ -28,19 +29,21 @@ export interface PriceBreakdown {
   total: number
 }
 
-/** Desglose a partir de la suma de servicios (€), los cargos y el % de descuento (texto o número). */
-export function priceBreakdown(servicesSum: number, extras: { amount: string | number }[], discount: string | number): PriceBreakdown {
+/** Desglose a partir de la suma de servicios (€), los cargos, el % de descuento (texto o número) y la suma del material (€). */
+export function priceBreakdown(servicesSum: number, extras: { amount: string | number }[], discount: string | number, materialsSum = 0): PriceBreakdown {
   const servicesC = toCents(servicesSum)
+  const materialsC = toCents(materialsSum)
   const extrasC = extras.reduce((sum, e) => {
     const v = typeof e.amount === 'number' ? e.amount : parsePrice(e.amount)
     return sum + (v !== null && v > 0 ? toCents(v) : 0)
   }, 0)
-  const subtotalC = servicesC + extrasC
+  const subtotalC = servicesC + materialsC + extrasC
   const h = typeof discount === 'number' ? Math.round(discount * 100) : (discount.trim() ? parseHundredths(discount) : 0)
   const dH = h !== null && h >= 0 && h <= 10000 ? h : 0
   const discountC = Math.round((subtotalC * dH) / 10000)
   return {
     services: servicesC / 100,
+    materials: materialsC / 100,
     extras: extrasC / 100,
     subtotal: subtotalC / 100,
     discountPct: dH / 100,
@@ -79,6 +82,13 @@ export const extrasToStored = (extras: ExtraDraft[]): ExtraCharge[] =>
   extras.map((e) => ({ id: e.id, description: e.description.trim(), amount: parsePrice(e.amount) ?? 0 }))
 
 export const discountToStored = (discount: string) => (discount.trim() ? (parseHundredths(discount) ?? 0) / 100 : 0)
+
+/** Código de descuento de un proyecto y el % que le corresponde */
+export type AppliedCode = { code: string; pct: number }
+
+/** El código que sigue aplicado, o '': al cambiar el % a mano, el descuento ya no es el del código. */
+export const activeCode = (applied: AppliedCode | null, discount: string) =>
+  applied && applied.pct > 0 && discountToStored(discount) === applied.pct ? applied.code : ''
 
 /** Precio de un paquete: suma de sus servicios menos el % de descuento (0–100). */
 export function packagePrice(prices: number[], discount: string | number) {

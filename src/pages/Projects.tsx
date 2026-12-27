@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Layers, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useTable } from '../hooks/useTable'
-import { STATUSES, STATUS_LABEL, type Note, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
+import { STATUSES, STATUS_LABEL, type Material, type Note, type Project, type ProjectStatus, type Service, type ServicePackage } from '../lib/types'
 import { removeAttachmentsFor } from '../lib/attachments'
 import { formatDate, formatEUR, formatPct } from '../lib/format'
 import { paymentSummary } from '../lib/milestones'
@@ -44,8 +44,10 @@ const deleteDetails = (notes: number) =>
   `${notes === 0 ? 'sus notas' : notes === 1 ? 'su nota' : `sus ${notes} notas`}, sus ficheros adjuntos y sus condiciones de pago`
 
 export function Projects() {
-  const projects = useTable<Project>('projects', '*, project_services(service_id), project_packages(package_id)')
+  const projects = useTable<Project>('projects', '*, project_services(service_id), project_packages(package_id), project_materials(material_id, quantity)')
   const services = useTable<Service>('services')
+  const materials = useTable<Material>('materials')
+  const materialById = useMemo(() => new Map(materials.rows.map((m) => [m.id, m])), [materials.rows])
   const notes = useTable<Note>('notes')
   const packages = useTable<ServicePackage>('service_packages', '*, package_services(service_id)')
   const serviceById = useMemo(() => new Map(services.rows.map((s) => [s.id, s])), [services.rows])
@@ -266,7 +268,7 @@ export function Projects() {
         </>
       )}
 
-      <ProjectForm open={open} project={editing} services={services.rows} packages={packages.rows} notes={notes.rows}
+      <ProjectForm open={open} project={editing} services={services.rows} packages={packages.rows} materials={materials.rows} notes={notes.rows}
         onClose={() => setOpen(false)} onSaved={projects.reload}
         onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete}
         onNoteCreate={async (v) => { await notes.insert(v) }} />
@@ -279,7 +281,7 @@ export function Projects() {
           </button>
         )}>
         {viewing && (
-          <ProjectDetail project={viewing} serviceById={serviceById} packageById={packageById} notes={viewingNotes} notesError={notes.error}
+          <ProjectDetail project={viewing} serviceById={serviceById} packageById={packageById} materialById={materialById} notes={viewingNotes} notesError={notes.error}
             onStatusChange={(status) => changeStatus(viewing, status)} onDecide={decide(viewing)}
             onTogglePaid={(payment_milestones) => projects.update(viewing.id, { payment_milestones })}
             onNoteSave={(id, v) => notes.update(id, v)} onNoteDelete={setNoteToDelete} />

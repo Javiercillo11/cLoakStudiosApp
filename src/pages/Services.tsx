@@ -1,9 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Package, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Package, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
 import { useTable } from '../hooks/useTable'
 import type { Service, ServicePackage } from '../lib/types'
 import { formatEUR, formatPct } from '../lib/format'
 import { packagePrice } from '../lib/pricing'
+import { MaterialsSection } from '../components/MaterialsSection'
 import { PackageDialog } from '../components/PackageDialog'
 import { ServiceChip } from '../components/ProjectDetail'
 import { DEFAULT_SERVICE_ICON, ServiceIcon } from '../lib/serviceIcons'
@@ -59,17 +60,18 @@ export function Services() {
 
   return (
     <>
-      <ProjectsHeader eyebrow="Catálogo" title="Servicios"
-        action={
-          <div className="flex gap-2">
-            <button onClick={() => openPack(null)} className="btn-ghost flex-1 border border-white/10 sm:flex-none"
-              disabled={rows.length < 2} title={rows.length < 2 ? 'Necesitas al menos 2 servicios' : undefined}>
-              <PackagePlus size={16} /> Crear paquete
-            </button>
-            <button onClick={openNew} className="btn-primary flex-1 sm:flex-none"><Plus size={16} /> Nuevo servicio</button>
-          </div>
-        } />
+      <ProjectsHeader eyebrow="Catálogo" title="Servicios" />
 
+      <section aria-labelledby="services-title">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="services-title" className="flex items-center gap-2 text-lg font-semibold">
+          <Tag size={18} className="text-violet-soft" /> Servicios
+          {rows.length > 0 && <span className="font-mono text-xs font-normal text-muted">{rows.length}</span>}
+        </h2>
+        <button type="button" onClick={openNew} disabled={loading || !!error} className="btn-ghost border border-white/10">
+          <Plus size={16} /> Nuevo servicio
+        </button>
+      </div>
       {error ? (
         <StateMessage title="No se pudieron cargar los servicios" tone="error">{error}</StateMessage>
       ) : loading ? (
@@ -85,7 +87,7 @@ export function Services() {
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-violet/15 text-violet-soft">
                     <ServiceIcon name={s.icon} size={20} />
                   </span>
-                  <h2 className="min-w-0 break-words text-lg font-semibold">{s.name}</h2>
+                  <h3 className="min-w-0 break-words text-lg font-semibold">{s.name}</h3>
                 </div>
                 <span className="shrink-0 font-mono text-sm text-violet-soft">{formatEUR(Number(s.price))}</span>
               </div>
@@ -98,13 +100,20 @@ export function Services() {
           ))}
         </div>
       )}
+      </section>
 
       {!loading && !error && (
         <section className="mt-10" aria-labelledby="packages-title">
-          <h2 id="packages-title" className="mb-4 flex items-center gap-2 text-lg font-semibold">
-            <Package size={18} className="text-violet-soft" /> Paquetes
-            {packages.rows.length > 0 && <span className="font-mono text-xs font-normal text-muted">{packages.rows.length}</span>}
-          </h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="packages-title" className="flex items-center gap-2 text-lg font-semibold">
+              <Package size={18} className="text-violet-soft" /> Paquetes
+              {packages.rows.length > 0 && <span className="font-mono text-xs font-normal text-muted">{packages.rows.length}</span>}
+            </h2>
+            <button type="button" onClick={() => openPack(null)} className="btn-ghost border border-white/10"
+              disabled={rows.length < 2 || packages.loading || !!packages.error} title={rows.length < 2 ? 'Necesitas al menos 2 servicios' : undefined}>
+              <Plus size={16} /> Nuevo paquete
+            </button>
+          </div>
           {packages.error ? (
             <StateMessage title="No se pudieron cargar los paquetes" tone="error">
               {packages.error}
@@ -116,7 +125,7 @@ export function Services() {
             <StateMessage title="Cargando…" />
           ) : packages.rows.length === 0 ? (
             <StateMessage title="Aún no hay paquetes">
-              Agrupa 2 o más servicios con un descuento usando «Crear paquete».
+              Agrupa 2 o más servicios con un descuento usando «Nuevo paquete».
             </StateMessage>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -158,6 +167,8 @@ export function Services() {
           )}
         </section>
       )}
+
+      <MaterialsSection />
 
       <PackageDialog open={packOpen} pack={editingPack} services={rows} onClose={() => setPackOpen(false)} onSaved={packages.reload} />
 

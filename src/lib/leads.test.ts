@@ -43,6 +43,27 @@ describe('leadToProjectPrefill', () => {
   })
 })
 
+describe('código de descuento', () => {
+  it('válido: rellena el % del proyecto y queda anotado en la descripción', () => {
+    const p = leadToProjectPrefill(lead({ discount_code: 'NAVIDAD10', discount_pct: 12.5 }))
+    expect(p.discount).toBe('12,5')
+    expect(p.code).toEqual({ code: 'NAVIDAD10', pct: 12.5 })
+    expect(p.description).toContain('Código de descuento: NAVIDAD10 (−12,5')
+  })
+
+  it('no válido: no aplica nada, pero se ve cuál escribió', () => {
+    const p = leadToProjectPrefill(lead({ discount_code: 'NOEXISTE', discount_pct: 0 }))
+    expect(p.discount).toBe('')
+    expect(p.code).toBeNull()
+    expect(p.description).toContain('Código de descuento: NOEXISTE (no válido)')
+  })
+
+  it('sin código, o antes de la migración 019, no añade nada', () => {
+    expect(leadToProjectPrefill(lead()).discount).toBe('')
+    expect(leadToProjectPrefill(lead({ discount_code: '', discount_pct: 0 })).description).not.toContain('Código')
+  })
+})
+
 describe('contacto', () => {
   it('añade el prefijo 34 a los números españoles de 9 cifras', () => {
     expect(waNumber('612 345 678')).toBe('34612345678')

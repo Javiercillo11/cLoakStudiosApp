@@ -84,7 +84,7 @@ export function PackageDialog({ open, pack, services, onClose, onSaved }: Props)
   }
 
   return (
-    <Modal open={open} title={pack ? 'Editar paquete' : 'Crear paquete'} onClose={onClose}>
+    <Modal open={open} title={pack ? 'Editar paquete' : 'Nuevo paquete'} onClose={onClose}>
       <form onSubmit={save} noValidate className="flex flex-col gap-5">
         <div>
           <label className="label" htmlFor="pk-name">Nombre del paquete</label>

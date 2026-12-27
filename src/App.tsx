@@ -36,6 +36,8 @@ const Services = lazyPage(() => import('./pages/Services'), 'Services')
 const Notes = lazyPage(() => import('./pages/Notes'), 'Notes')
 const Leads = lazyPage(() => import('./pages/Leads'), 'Leads')
 const Documentation = lazyPage(() => import('./pages/Documentation'), 'Documentation')
+const Expenses = lazyPage(() => import('./pages/Expenses'), 'Expenses')
+const Announcements = lazyPage(() => import('./pages/Announcements'), 'Announcements')
 const Admin = lazyPage(() => import('./pages/Admin'), 'Admin')
 
 /** Rutas antiguas (los avisos push ya enviados apuntan a #/solicitudes/<id>) */
@@ -60,9 +62,12 @@ export default function App() {
             <Route path="solicitudes" element={<Navigate to="/proyectos/solicitudes" replace />} />
             <Route path="solicitudes/:id" element={<OldLeadRedirect />} />
             <Route path="servicios" element={<Navigate to="/proyectos/servicios" replace />} />
-            <Route path="notas" element={<Notes />} />
+            <Route path="proyectos/notas" element={<Notes />} />
+            <Route path="notas" element={<Navigate to="/proyectos/notas" replace />} />
             <Route path="documentacion" element={<Navigate to="/administracion/documentacion" replace />} />
             <Route path="administracion" element={<Admin />} />
+            <Route path="administracion/anuncios" element={<Announcements />} />
+            <Route path="administracion/gastos" element={<Expenses />} />
             <Route path="administracion/documentacion" element={<Documentation />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

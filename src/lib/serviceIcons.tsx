@@ -1,11 +1,11 @@
 import {
-  Bot, CalendarDays, Camera, ChartColumn, Cloud, Code, Database, FileText, Globe, Headset, Languages,
-  LayoutTemplate, Link, Mail, Megaphone, MonitorSmartphone, Nfc, Palette, PenTool, Printer, QrCode,
-  SearchCheck, Server, Share2, ShieldCheck, ShoppingCart, Smartphone, Sparkles, Store, Tag, Video, Wrench,
+  Bot, Box, CalendarDays, Camera, ChartColumn, Cloud, Code, Database, FileText, Globe, Headset, IdCard, KeyRound, Languages,
+  LayoutTemplate, Link, Mail, Megaphone, MonitorSmartphone, Nfc, Palette, PenTool, Presentation, Printer, QrCode,
+  SearchCheck, Server, Share2, ShieldCheck, ShoppingCart, Signpost, Smartphone, Sparkles, Sticker, Store, Tag, Video, Wrench,
   type LucideIcon,
 } from 'lucide-react'
 
-/** Iconos disponibles para los servicios. La clave es lo que se guarda en services.icon. */
+/** Iconos disponibles para servicios y material. La clave es lo que se guarda en services.icon y materials.icon. */
 export const SERVICE_ICONS: Record<string, { icon: LucideIcon; label: string }> = {
   web: { icon: Globe, label: 'Página web' },
   landing: { icon: LayoutTemplate, label: 'Landing page' },
@@ -13,6 +13,12 @@ export const SERVICE_ICONS: Record<string, { icon: LucideIcon; label: string }> 
   multiplatform: { icon: MonitorSmartphone, label: 'App multiplataforma' },
   qr: { icon: QrCode, label: 'Código QR' },
   nfc: { icon: Nfc, label: 'NFC' },
+  businesscard: { icon: IdCard, label: 'Tarjetas de negocio' },
+  sticker: { icon: Sticker, label: 'Pegatinas' },
+  keyring: { icon: KeyRound, label: 'Llavero' },
+  sign: { icon: Signpost, label: 'Cartel' },
+  display: { icon: Presentation, label: 'Expositor' },
+  box: { icon: Box, label: 'Caja / embalaje' },
   link: { icon: Link, label: 'Enlaces / link in bio' },
   ecommerce: { icon: ShoppingCart, label: 'Tienda online' },
   store: { icon: Store, label: 'Negocio local' },

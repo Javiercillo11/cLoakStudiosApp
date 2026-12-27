@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LABELS, fillDays, fillHours, fillWeekdays, flag, riskLevel, sumLast, trend } from './admin'
+import { LABELS, fillDays, fillHours, fillWeekdays, flag, riskLevel, sumLast, toggleFilter, trend, updatedText, withData } from './admin'
 
 describe('fillDays', () => {
   it('rellena con 0 los días sin visitas y acaba hoy', () => {
@@ -42,8 +42,24 @@ describe('métricas de visitas', () => {
     expect(flag('ES')).toBe('🇪🇸')
     expect(flag('')).toBe('')
     expect(LABELS.country('ES')).toContain('España')
-    expect(LABELS.country('')).toBe('Sin dato')
-    expect(LABELS.referrer('')).toBe('Directo o sin dato')
+    expect(LABELS.referrer('')).toBe('Directo')
+    expect(LABELS.dow('1')).toBe('Lun')
     expect(LABELS.device('movil')).toBe('Móvil')
+  })
+  it('withData quita las visitas sin dato', () => {
+    expect(withData([{ key: '', views: 9 }, { key: 'ES', views: 2 }])).toEqual([{ key: 'ES', views: 2 }])
+  })
+  it('toggleFilter pone, cambia y quita un filtro (también el origen directo, vacío)', () => {
+    expect(toggleFilter({}, 'country', 'ES')).toEqual({ country: 'ES' })
+    expect(toggleFilter({ country: 'ES', hour: '9' }, 'country', 'FR')).toEqual({ country: 'FR', hour: '9' })
+    expect(toggleFilter({ country: 'ES', hour: '9' }, 'country', 'ES')).toEqual({ hour: '9' })
+    expect(toggleFilter({}, 'referrer', '')).toEqual({ referrer: '' })
+    expect(toggleFilter({ referrer: '' }, 'referrer', '')).toEqual({})
+  })
+  it('updatedText: hoy, ayer u otro día', () => {
+    const now = new Date(2027, 0, 1, 12, 0)
+    expect(updatedText(new Date(2027, 0, 1, 0, 0), now)).toBe('Actualizado hoy a las 00:00')
+    expect(updatedText(new Date(2026, 11, 31, 23, 59), now)).toBe('Actualizado ayer a las 23:59')
+    expect(updatedText(new Date(2026, 11, 20, 8, 5), now)).toContain('el 20 dic')
   })
 })

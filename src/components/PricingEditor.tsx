@@ -7,6 +7,8 @@ interface Props {
   extras: ExtraDraft[]
   onExtrasChange: (e: ExtraDraft[]) => void
   discount: string
+  /** Código que da ese descuento, o '' si se ha puesto a mano */
+  code: string
   onDiscountChange: (d: string) => void
   breakdown: PriceBreakdown
   /** Mostrar errores de «falta rellenar» (tras intentar guardar) */
@@ -14,7 +16,7 @@ interface Props {
 }
 
 /** Cargos adicionales, descuento en % y precio total calculado (no editable). */
-export function PricingEditor({ extras, onExtrasChange, discount, onDiscountChange, breakdown: b, showErrors }: Props) {
+export function PricingEditor({ extras, onExtrasChange, discount, code, onDiscountChange, breakdown: b, showErrors }: Props) {
   const v = validatePricing(extras, discount)
   const patch = (id: string, values: Partial<ExtraDraft>) =>
     onExtrasChange(extras.map((e) => (e.id === id ? { ...e, ...values } : e)))
@@ -75,13 +77,20 @@ export function PricingEditor({ extras, onExtrasChange, discount, onDiscountChan
             <dt className="text-muted">Suma de servicios</dt>
             <dd className="font-mono">{formatEUR(b.services)}</dd>
           </div>
+          {b.materials > 0 && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Material adicional</dt>
+              <dd className="font-mono">+ {formatEUR(b.materials)}</dd>
+            </div>
+          )}
           <div className="flex justify-between gap-3">
             <dt className="text-muted">Cargos adicionales</dt>
             <dd className="font-mono">{b.extras ? `+ ${formatEUR(b.extras)}` : formatEUR(0)}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt>
+            <dt className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <label htmlFor="p-discount" className="text-muted">Descuento</label>
+              {code && <span className="rounded-md bg-violet/15 px-2 py-0.5 font-mono text-xs [overflow-wrap:anywhere]" title="Código de descuento utilizado">{code}</span>}
             </dt>
             <dd className="flex min-w-0 items-center gap-2 sm:gap-3">
               <span className="relative w-20 shrink-0 sm:w-24">

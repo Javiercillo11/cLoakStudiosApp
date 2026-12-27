@@ -7,9 +7,10 @@ import {
 import { useTable } from '../hooks/useTable'
 import { useLeadsRealtime } from '../hooks/useLeads'
 import {
-  LEAD_SERVICE_LABEL, LEAD_STATUSES, LEAD_STATUS_LABEL, type Lead, type LeadStatus, type Note, type Service, type ServicePackage,
+  LEAD_SERVICE_LABEL, LEAD_STATUSES, LEAD_STATUS_LABEL, type Lead, type LeadStatus, type Material, type Note, type Service, type ServicePackage,
 } from '../lib/types'
-import { leadTitle, leadToProjectPrefill, telHref, whatsappLink, type ProjectPrefill } from '../lib/leads'
+import { leadDiscount, leadTitle, leadToProjectPrefill, telHref, whatsappLink, type ProjectPrefill } from '../lib/leads'
+import { formatPct } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import { ProjectsHeader } from '../components/ProjectsTabs'
 import { Modal } from '../components/Modal'
@@ -48,6 +49,7 @@ export function Leads() {
   const leads = useTable<Lead>('leads')
   const services = useTable<Service>('services')
   const packages = useTable<ServicePackage>('service_packages', '*, package_services(service_id)')
+  const materials = useTable<Material>('materials')
   const notes = useTable<Note>('notes')
   useLeadsRealtime(leads.reload)
 
@@ -183,7 +185,7 @@ export function Leads() {
         )}
       </Modal>
 
-      <ProjectForm open={!!converting} project={null} services={services.rows} packages={packages.rows} notes={notes.rows}
+      <ProjectForm open={!!converting} project={null} services={services.rows} packages={packages.rows} materials={materials.rows} notes={notes.rows}
         prefill={converting?.prefill}
         onCreated={async (projectId) => { if (converting) await linkProject(converting.lead, projectId) }}
         onClose={() => setConverting(null)}
@@ -218,6 +220,7 @@ function LeadDetailView({ lead, error, onStatus, onConvert, onDelete }: {
   const service = LEAD_SERVICE_LABEL[lead.service]
   const wa = whatsappLink(lead.phone, `Hola ${firstName}, te escribimos de cLoak Studios por tu solicitud de «${service}».`)
   const mail = `mailto:${lead.email}?subject=${encodeURIComponent('Tu solicitud en cLoak Studios')}`
+  const discount = leadDiscount(lead)
   const details = (lead.details ?? []).filter((d) => d.value.trim())
 
   return (
@@ -233,6 +236,17 @@ function LeadDetailView({ lead, error, onStatus, onConvert, onDelete }: {
         <div><dt className="eyebrow mb-1">Negocio</dt><dd className="[overflow-wrap:anywhere]">{lead.business || '—'}</dd></div>
         <div><dt className="eyebrow mb-1">Email</dt><dd className="[overflow-wrap:anywhere]">{lead.email}</dd></div>
         <div><dt className="eyebrow mb-1">Teléfono</dt><dd>{lead.phone || '—'}</dd></div>
+        {discount && (
+          <div className="sm:col-span-2">
+            <dt className="eyebrow mb-1">Código de descuento</dt>
+            <dd className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-violet/15 px-2 py-0.5 font-mono text-xs [overflow-wrap:anywhere]">{discount.code}</span>
+              {discount.pct > 0
+                ? <><span className="font-mono text-violet-soft">−{formatPct(discount.pct)}</span><span className="text-muted">Se aplica al convertirla en proyecto</span></>
+                : <span className="text-[#FCD34D]">No era válido al recibir la solicitud</span>}
+            </dd>
+          </div>
+        )}
       </dl>
 
       <div className="flex flex-wrap gap-2">
