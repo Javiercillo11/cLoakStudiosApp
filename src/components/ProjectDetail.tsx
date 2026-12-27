@@ -289,7 +289,7 @@ export function ProjectDetail({ project: p, serviceById, packageById, materialBy
         {notesError ? (
           <p className="text-sm text-danger">{notesError}</p>
         ) : notes.length === 0 ? (
-          <p className="text-sm text-muted">Este proyecto no tiene notas. Créalas desde el lápiz de editar (arriba) o desde la pantalla Notas.</p>
+          <p className="text-sm text-muted">Este proyecto no tiene notas. Créalas desde el lápiz de editar (arriba) o desde la pantalla Kanban.</p>
         ) : (
           <>
             {/* Móvil: vista previa; al pulsar se abre la nota completa para leerla y editarla */}
@@ -298,8 +298,9 @@ export function ProjectDetail({ project: p, serviceById, packageById, materialBy
                 <li key={n.id}>
                   <button type="button" onClick={() => setOpenNoteId(n.id)}
                     className={`block w-full rounded-card border p-3.5 text-left transition-colors active:brightness-125 ${(NOTE_COLORS[n.color] ?? NOTE_COLORS.violet).card}`}>
+                    {n.title && <span className="mb-1 block text-sm font-semibold text-ghost [overflow-wrap:anywhere]">{n.title}</span>}
                     <span className={`line-clamp-3 whitespace-pre-line text-sm leading-relaxed [overflow-wrap:anywhere] ${n.content.trim() ? 'text-ghost' : 'text-muted'}`}>
-                      {n.content.trim() || 'Nota vacía'}
+                      {n.content.trim() || (n.title ? 'Sin descripción' : 'Nota vacía')}
                     </span>
                     <span className="mt-2 flex items-center justify-between font-mono text-[11px] text-muted">
                       {formatDate(n.created_at)}

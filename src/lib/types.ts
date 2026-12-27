@@ -187,11 +187,43 @@ export interface Attachment {
 
 export type NoteColor = 'violet' | 'lavender' | 'amber' | 'emerald' | 'rose' | 'sky'
 
+export type Priority = 'baja' | 'media' | 'alta' | 'urgente'
+
+export interface Objective {
+  id: string
+  text: string
+  done: boolean
+}
+
+/** Nota de seguimiento dentro de una tarea del Kanban */
+export interface TaskNote {
+  id: string
+  task_id: string
+  content: string
+  created_at: string
+}
+
+/** Nota de un proyecto y, a la vez, tarjeta del tablero Kanban */
 export interface Note {
   id: string
   project_id: string | null
+  title: string
   content: string
   color: NoteColor
+  priority: Priority
+  objectives: Objective[]
+  /** Fecha fin (YYYY-MM-DD) */
+  due_date: string | null
+  /** Columna del tablero (null = sin columna) */
+  column_id: string | null
+  position: number
+  created_at: string
+}
+
+export interface KanbanColumn {
+  id: string
+  name: string
+  position: number
   created_at: string
 }
 

@@ -1,6 +1,6 @@
 # cLoak Studios App — gestor interno
 
-Aplicación privada de **cLoak Studios** para llevar el día a día del estudio: solicitudes que llegan desde la web, proyectos, servicios y precios, notas, documentación y métricas. Es una SPA instalable en el móvil (PWA), alojada en GitHub Pages, con los datos y el login en **Supabase**.
+Aplicación privada de **cLoak Studios** para llevar el día a día del estudio: solicitudes que llegan desde la web, proyectos, servicios y precios, tareas, documentación y métricas. Es una SPA instalable en el móvil (PWA), alojada en GitHub Pages, con los datos y el login en **Supabase**.
 
 ## Para qué sirve
 
@@ -8,7 +8,7 @@ Aplicación privada de **cLoak Studios** para llevar el día a día del estudio:
 - **Gestionar proyectos**: datos del cliente, estado, servicios y paquetes contratados, precio, descuentos, cargos adicionales, hitos de pago, enlaces y ficheros adjuntos.
 - **Crear el repositorio de GitHub** del proyecto al aceptarlo.
 - **Mantener el catálogo** de servicios y paquetes con sus precios.
-- **Guardar notas** personales y de clientes, y **documentación** organizada en secciones y carpetas.
+- **Organizar tareas** en un tablero Kanban, ligadas o no a un proyecto, y guardar **documentación** organizada en secciones y carpetas.
 - **Ver las visitas de la web** y el uso de la base de datos y del almacenamiento.
 
 Es de un solo usuario: el registro está desactivado y cada fila pertenece a su dueño.
@@ -34,6 +34,7 @@ Es de un solo usuario: el registro está desactivado y cada fila pertenece a su 
 | Interfaz | [React](https://react.dev) 18 + TypeScript 5.6 | SPA con páginas cargadas bajo demanda (`lazy`) |
 | Rutas | React Router 6 (`HashRouter`) | Rutas con `#`, compatibles con GitHub Pages sin configuración de servidor |
 | Estilos | [Tailwind CSS](https://tailwindcss.com) 3 + tokens CSS | Paleta, tipografías y radios del manual de marca |
+| Arrastrar y soltar | [dnd kit](https://dndkit.com) | Tablero Kanban con ratón, táctil y teclado |
 | Iconos y gráficas | lucide-react, Recharts | Iconografía y gráficas de Dashboard y Panel de control |
 | Build | [Vite](https://vite.dev) 5 | Desarrollo y build estático en `dist/` |
 | Backend | [Supabase](https://supabase.com) | Postgres, Auth, Storage, Realtime y Edge Functions |
@@ -63,7 +64,7 @@ flowchart LR
 - **Arranque** (`src/main.tsx`, `src/App.tsx`): registra la PWA y monta `AuthProvider`, la pantalla de carga y el router. Todas las rutas salvo `/login` pasan por `ProtectedRoute`.
 - **Sesión** (`src/hooks/useAuth.tsx`, `src/lib/supabase.ts`): login con email y contraseña de Supabase Auth. «Recuérdame» decide si el token se guarda en `localStorage` o solo en `sessionStorage`.
 - **Datos** (`src/hooks/useTable.ts`): un hook genérico de CRUD sobre una tabla de Supabase; las pantallas lo usan directamente. Las solicitudes llegan además en tiempo real (`useLeads.ts`, Supabase Realtime).
-- **Lógica de negocio** (`src/lib/`): funciones con tests —precios y descuentos (`pricing`), hitos de pago (`milestones`), validación de adjuntos (`attachments`), solicitudes (`leads`), enlaces (`links`), perfil, push, GitHub y métricas (`admin`), gastos (`expenses`), material adicional (`materials`), anuncios (`announcements`) y códigos de descuento (`discountCodes`)—. Los componentes pintan y llaman a estas funciones.
+- **Lógica de negocio** (`src/lib/`): funciones con tests —precios y descuentos (`pricing`), hitos de pago (`milestones`), validación de adjuntos (`attachments`), solicitudes (`leads`), enlaces (`links`), perfil, push, GitHub y métricas (`admin`), gastos (`expenses`), material adicional (`materials`), tablero Kanban (`kanban`), anuncios (`announcements`) y códigos de descuento (`discountCodes`)—. Los componentes pintan y llaman a estas funciones.
 - **Despliegues sin cortes**: si una pestaña abierta con la versión anterior pide un archivo que ya no existe, la página se recarga una vez para coger la nueva (`lazyPage` en `App.tsx`).
 
 ### Seguridad
@@ -84,7 +85,7 @@ flowchart LR
 | `#/proyectos` | Proyectos | Listado, ficha, condiciones contractuales, hitos de pago, adjuntos y enlaces |
 | `#/proyectos/solicitudes` | Solicitudes | Solicitudes de la web: estado, detalle y conversión en proyecto |
 | `#/proyectos/servicios` | Servicios | Catálogo de servicios, paquetes con descuento y material adicional |
-| `#/proyectos/notas` | Notas | Personales y de clientes, con colores |
+| `#/proyectos/kanban` | Kanban | Tablero de tareas con columnas propias, colores, prioridad, fecha fin, objetivos, notas de seguimiento y proyecto opcional; las notas de los proyectos también salen aquí |
 | `#/administracion` | Panel de control | Uso de Supabase y visitas de la web, con periodo y filtros |
 | `#/administracion/anuncios` | Anuncios | Anuncios de la web con fechas y códigos de descuento sueltos, que se habilitan o deshabilitan |
 | `#/administracion/gastos` | Gastos | Registro de gastos con resumen por mes y tienda |
@@ -121,7 +122,9 @@ Postgres en Supabase. Todas las tablas tienen RLS activado.
 | `projects` | Proyectos: cliente, contacto, estado, pago, precio, descuento, cargos e hitos (`jsonb`), enlaces |
 | `services`, `project_services` | Catálogo de servicios y los contratados en cada proyecto |
 | `service_packages`, `package_services`, `project_packages` | Paquetes de servicios con descuento y los contratados en cada proyecto |
-| `notes` | Notas, opcionalmente ligadas a un proyecto |
+| `notes` | Tareas del Kanban y notas de proyecto (son las mismas filas), opcionalmente ligadas a un proyecto |
+| `task_notes` | Notas de seguimiento dentro de cada tarea |
+| `kanban_columns` | Columnas del Kanban; al borrar una, sus tareas quedan sin columna |
 | `doc_sections`, `doc_folders` | Secciones y carpetas de Documentación |
 | `attachments` | Metadatos de los ficheros; el contenido va en el bucket privado `attachments` |
 | `leads` | Solicitudes que llegan desde la web |
@@ -135,14 +138,14 @@ Postgres en Supabase. Todas las tablas tienen RLS activado.
 
 Funciones principales: `submit_lead` y `track_view` (entrada desde la web, ejecutables por `anon`), `page_views_stats` y `admin_db_size` (Panel de control), `attachments_total_size` (cuota de almacenamiento) y varias de validación de los campos `jsonb`.
 
-`schema.sql` contiene el esquema hasta la migración 007; las migraciones `008` a `021` se aplican después, a mano, en el SQL Editor.
+`schema.sql` contiene el esquema hasta la migración 007; las migraciones `008` a `023` se aplican después, a mano, en el SQL Editor.
 
 ## Puesta en marcha
 
 ### 1. Configurar Supabase (una sola vez)
 
 1. Crea un proyecto en [supabase.com](https://supabase.com) (vale el plan gratuito).
-2. **SQL Editor** → ejecuta [`supabase/schema.sql`](supabase/schema.sql) y después, en orden, las migraciones `008` a `021` de [`supabase/migrations/`](supabase/migrations). Si la base de datos ya existía, ejecuta solo las migraciones que falten.
+2. **SQL Editor** → ejecuta [`supabase/schema.sql`](supabase/schema.sql) y después, en orden, las migraciones `008` a `023` de [`supabase/migrations/`](supabase/migrations). Si la base de datos ya existía, ejecuta solo las migraciones que falten.
 3. **Authentication → Sign In / Providers** → desactiva *Allow new users to sign up*.
 4. **Authentication → Users → Add user** → crea tu usuario (email y contraseña). Son tus credenciales de acceso.
 5. **Project Settings → API** → copia la *Project URL* y la *anon public key*.

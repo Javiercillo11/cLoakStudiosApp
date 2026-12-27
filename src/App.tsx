@@ -33,7 +33,7 @@ function lazyPage<T extends Record<string, unknown>>(load: () => Promise<T>, nam
 const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard')
 const Projects = lazyPage(() => import('./pages/Projects'), 'Projects')
 const Services = lazyPage(() => import('./pages/Services'), 'Services')
-const Notes = lazyPage(() => import('./pages/Notes'), 'Notes')
+const Kanban = lazyPage(() => import('./pages/Kanban'), 'Kanban')
 const Leads = lazyPage(() => import('./pages/Leads'), 'Leads')
 const Documentation = lazyPage(() => import('./pages/Documentation'), 'Documentation')
 const Expenses = lazyPage(() => import('./pages/Expenses'), 'Expenses')
@@ -62,8 +62,9 @@ export default function App() {
             <Route path="solicitudes" element={<Navigate to="/proyectos/solicitudes" replace />} />
             <Route path="solicitudes/:id" element={<OldLeadRedirect />} />
             <Route path="servicios" element={<Navigate to="/proyectos/servicios" replace />} />
-            <Route path="proyectos/notas" element={<Notes />} />
-            <Route path="notas" element={<Navigate to="/proyectos/notas" replace />} />
+            <Route path="proyectos/kanban" element={<Kanban />} />
+            <Route path="proyectos/notas" element={<Navigate to="/proyectos/kanban" replace />} />
+            <Route path="notas" element={<Navigate to="/proyectos/kanban" replace />} />
             <Route path="documentacion" element={<Navigate to="/administracion/documentacion" replace />} />
             <Route path="administracion" element={<Admin />} />
             <Route path="administracion/anuncios" element={<Announcements />} />

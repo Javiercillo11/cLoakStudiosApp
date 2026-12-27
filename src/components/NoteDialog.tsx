@@ -58,7 +58,7 @@ export function NoteDialog({ note, onSave, onDelete, onClose }: Props) {
   const c = NOTE_COLORS[color] ?? NOTE_COLORS.violet
 
   return (
-    <Modal open={!!note} title="Nota" onClose={requestClose}>
+    <Modal open={!!note} title={note?.title || 'Nota'} onClose={requestClose}>
       {note && (
         <>
           <p className="mb-2 font-mono text-xs text-muted">{formatDate(note.created_at)}</p>

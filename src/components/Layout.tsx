@@ -10,7 +10,7 @@ import { Avatar, ProfileDialog } from './ProfileDialog'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  // Proyectos incluye Solicitudes, Servicios y Notas (selector dentro de la pantalla)
+  // Proyectos incluye Solicitudes, Servicios y Kanban (selector dentro de la pantalla)
   { to: '/proyectos', label: 'Proyectos', icon: Briefcase, badge: 'leads' as const },
   // El panel de control incluye Gastos y Documentación (selector dentro de la pantalla)
   { to: '/administracion', label: 'Panel de control', icon: Activity },

@@ -44,6 +44,7 @@ export function NoteCard({ note, projectName, compact = false, onSave, onDelete 
           <span className="truncate">{projectName}</span>
         </p>
       )}
+      {note.title && <p className="mb-1 text-sm font-semibold text-ghost [overflow-wrap:anywhere]">{note.title}</p>}
       <textarea
         ref={ref}
         aria-label="Contenido de la nota"

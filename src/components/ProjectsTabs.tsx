@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react'
-import { Briefcase, Inbox, StickyNote, Tag } from 'lucide-react'
+import { Briefcase, Inbox, SquareKanban, Tag } from 'lucide-react'
 import { SectionHeader, SectionTabs } from './SectionTabs'
 import { useNewLeadsCount } from '../hooks/useLeads'
 
-/** Selector Proyectos · Solicitudes · Servicios · Notas */
+/** Selector Proyectos · Solicitudes · Servicios · Kanban */
 export function ProjectsTabs() {
   const newLeads = useNewLeadsCount() ?? 0
   return (
-    <SectionTabs label="Proyectos, solicitudes, servicios y notas" tabs={[
+    <SectionTabs label="Proyectos, solicitudes, servicios y kanban" tabs={[
       { to: '/proyectos', label: 'Proyectos', icon: Briefcase, end: true },
       { to: '/proyectos/solicitudes', label: 'Solicitudes', icon: Inbox, badge: newLeads },
       { to: '/proyectos/servicios', label: 'Servicios', icon: Tag },
-      { to: '/proyectos/notas', label: 'Notas', icon: StickyNote },
+      { to: '/proyectos/kanban', label: 'Kanban', icon: SquareKanban },
     ]} />
   )
 }

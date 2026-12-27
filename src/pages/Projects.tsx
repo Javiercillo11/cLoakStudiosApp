@@ -14,7 +14,7 @@ import { StatusIcon, STATUS_STYLE } from '../components/StatusBadge'
 import { Dropdown } from '../components/Dropdown'
 import { ClampedText } from '../components/ClampedText'
 import { ProjectForm } from '../components/ProjectForm'
-import { DeleteProjectDialog } from '../components/DeleteProjectDialog'
+import { DeleteWithNameDialog } from '../components/DeleteWithNameDialog'
 import { AcceptProjectDialog } from '../components/AcceptProjectDialog'
 import { acceptProject, syncRepoLink } from '../lib/github'
 import { supabase } from '../lib/supabase'
@@ -293,7 +293,7 @@ export function Projects() {
         onCancel={() => setNoteToDelete(null)}
         onConfirm={async () => { if (noteToDelete) await notes.remove(noteToDelete.id); setNoteToDelete(null) }} />
 
-      <DeleteProjectDialog name={toDelete ? projectName(toDelete) : null} error={deleteError}
+      <DeleteWithNameDialog kind="el proyecto" name={toDelete ? projectName(toDelete) : null} error={deleteError}
         details={toDelete ? deleteDetails(notes.rows.filter((n) => n.project_id === toDelete.id).length) : ''}
         onCancel={() => { setToDelete(null); setDeleteError(null) }}
         onConfirm={async () => { if (toDelete) await deleteProject(toDelete) }} />
