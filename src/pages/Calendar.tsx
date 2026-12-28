@@ -5,12 +5,12 @@ import type { CalendarEvent } from '../lib/types'
 import { isoDay } from '../lib/admin'
 import { NOTE_COLORS } from '../lib/noteColors'
 import { eventToDraft, eventWhen, newDraft, periodLabel, step, weekDays, type CalendarView, type EventDraft } from '../lib/calendar'
-import { AdminHeader } from '../components/AdminTabs'
 import { CalendarMonth } from '../components/CalendarMonth'
 import { CalendarTimeGrid } from '../components/CalendarTimeGrid'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EventDialog } from '../components/EventDialog'
 import { Modal } from '../components/Modal'
+import { PageHeader } from '../components/PageHeader'
 import { StateMessage } from '../components/StateMessage'
 
 const VIEWS: { value: CalendarView; label: string }[] = [
@@ -79,7 +79,7 @@ export function Calendar() {
 
   return (
     <>
-      <AdminHeader eyebrow="Eventos y citas" title="Calendario"
+      <PageHeader eyebrow="Eventos y citas" title="Calendario"
         action={
           <button type="button" onClick={() => create(date)} className="btn-primary" disabled={loading || !!error}>
             <Plus size={16} /> Nuevo evento

@@ -68,7 +68,8 @@ export default function App() {
             <Route path="notas" element={<Navigate to="/proyectos/kanban" replace />} />
             <Route path="documentacion" element={<Navigate to="/administracion/documentacion" replace />} />
             <Route path="administracion" element={<Admin />} />
-            <Route path="administracion/calendario" element={<Calendar />} />
+            <Route path="calendario" element={<Calendar />} />
+            <Route path="administracion/calendario" element={<Navigate to="/calendario" replace />} />
             <Route path="administracion/anuncios" element={<Announcements />} />
             <Route path="administracion/gastos" element={<Expenses />} />
             <Route path="administracion/documentacion" element={<Documentation />} />

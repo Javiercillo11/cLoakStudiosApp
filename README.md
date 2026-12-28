@@ -88,10 +88,10 @@ flowchart LR
 | `#/proyectos/servicios` | Servicios | Catálogo de servicios, paquetes con descuento y material adicional |
 | `#/proyectos/kanban` | Kanban | Tablero de tareas con columnas propias, colores, prioridad, fecha fin, objetivos, notas de seguimiento y proyecto opcional; las notas de los proyectos también salen aquí |
 | `#/administracion` | Panel de control | Uso de Supabase y visitas de la web, con periodo y filtros |
-| `#/administracion/calendario` | Calendario | Eventos con título, descripción, lugar, color y hora (o todo el día), en vista de día, semana o mes |
 | `#/administracion/anuncios` | Anuncios | Anuncios de la web con fechas y códigos de descuento sueltos, que se habilitan o deshabilitan |
 | `#/administracion/gastos` | Gastos | Registro de gastos con resumen por mes y tienda |
 | `#/administracion/documentacion` | Documentación | Secciones con carpetas y ficheros |
+| `#/calendario` | Calendario | Eventos con título, descripción, lugar, color y hora (o todo el día), en vista de día, semana o mes |
 
 El perfil (foto, firma y token de GitHub) se abre desde «Sesión», en el menú.
 

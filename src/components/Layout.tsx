@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Activity, Briefcase, LayoutDashboard, LogOut, Menu, Smartphone, X } from 'lucide-react'
+import { Activity, Briefcase, CalendarDays, LayoutDashboard, LogOut, Menu, Smartphone, X } from 'lucide-react'
 import { Wordmark } from './brand/Wordmark'
 import { useAuth } from '../hooks/useAuth'
 import { InstallAppDialog } from './InstallAppDialog'
@@ -12,8 +12,9 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   // Proyectos incluye Solicitudes, Servicios y Kanban (selector dentro de la pantalla)
   { to: '/proyectos', label: 'Proyectos', icon: Briefcase, badge: 'leads' as const },
-  // El panel de control incluye Calendario, Anuncios, Gastos y Documentación (selector dentro de la pantalla)
+  // El panel de control incluye Anuncios, Gastos y Documentación (selector dentro de la pantalla)
   { to: '/administracion', label: 'Panel de control', icon: Activity },
+  { to: '/calendario', label: 'Calendario', icon: CalendarDays },
 ]
 
 export function Layout() {
