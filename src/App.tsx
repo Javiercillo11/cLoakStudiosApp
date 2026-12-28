@@ -36,6 +36,7 @@ const Services = lazyPage(() => import('./pages/Services'), 'Services')
 const Kanban = lazyPage(() => import('./pages/Kanban'), 'Kanban')
 const Leads = lazyPage(() => import('./pages/Leads'), 'Leads')
 const Documentation = lazyPage(() => import('./pages/Documentation'), 'Documentation')
+const Calendar = lazyPage(() => import('./pages/Calendar'), 'Calendar')
 const Expenses = lazyPage(() => import('./pages/Expenses'), 'Expenses')
 const Announcements = lazyPage(() => import('./pages/Announcements'), 'Announcements')
 const Admin = lazyPage(() => import('./pages/Admin'), 'Admin')
@@ -67,6 +68,7 @@ export default function App() {
             <Route path="notas" element={<Navigate to="/proyectos/kanban" replace />} />
             <Route path="documentacion" element={<Navigate to="/administracion/documentacion" replace />} />
             <Route path="administracion" element={<Admin />} />
+            <Route path="administracion/calendario" element={<Calendar />} />
             <Route path="administracion/anuncios" element={<Announcements />} />
             <Route path="administracion/gastos" element={<Expenses />} />
             <Route path="administracion/documentacion" element={<Documentation />} />

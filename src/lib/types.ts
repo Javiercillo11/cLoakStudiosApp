@@ -227,6 +227,21 @@ export interface KanbanColumn {
   created_at: string
 }
 
+/** Evento del calendario. Fechas YYYY-MM-DD y horas HH:MM[:SS], en hora local; sin horas = todo el día */
+export interface CalendarEvent {
+  id: string
+  title: string
+  description: string
+  location: string
+  color: NoteColor
+  start_date: string
+  start_time: string | null
+  /** Último día, incluido */
+  end_date: string
+  end_time: string | null
+  created_at: string
+}
+
 // ───────────── Solicitudes de la web (tabla leads) ─────────────
 
 export type LeadStatus = 'nuevo' | 'contactado' | 'convertido' | 'descartado'
