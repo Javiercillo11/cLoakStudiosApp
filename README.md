@@ -53,7 +53,7 @@ flowchart LR
   U[Usuario<br/>navegador o PWA] --> SPA[SPA React<br/>GitHub Pages]
   SPA -- "Auth · REST · Realtime · Storage" --> SB[(Supabase<br/>Postgres + RLS)]
   SPA -- "crear repo" --> GH[API de GitHub]
-  WEB[Web pública<br/>cloakstudios.app] -- "rpc/submit_lead<br/>rpc/track_view<br/>rpc/active_announcement<br/>rpc/check_discount_code" --> SB
+  WEB[Web pública<br/>cloakstudios.app] -- "rpc/submit_lead<br/>rpc/track_view<br/>rpc/track_service<br/>rpc/active_announcement<br/>rpc/check_discount_code" --> SB
   SB -- "webhook INSERT leads" --> EF[Edge Function<br/>notify-new-lead]
   EF -- "Web Push (VAPID)" --> SW[Service worker<br/>de la PWA]
   GA[GitHub Actions] -- "build + deploy" --> SPA
@@ -71,7 +71,7 @@ flowchart LR
 
 - **RLS en todas las tablas**: cada fila lleva `user_id` y la política `owner_all` solo deja ver y tocar las propias.
 - **La clave `anon` es pública por diseño**: va dentro del JavaScript. Nunca se usa la `service_role` en el cliente; solo la tiene la Edge Function, dentro de Supabase.
-- **Entrada desde la web acotada**: los usuarios anónimos no tienen acceso a ninguna tabla. Solo pueden ejecutar cuatro funciones `security definer`: `check_discount_code` (dice si un código vale, sin revelar el %), `active_announcement` (devuelve el anuncio activo), `submit_lead` (valida, resuelve el código de descuento, descarta bots con un honeypot y limita a 20 solicitudes por hora) y `track_view` (3000 visitas por hora).
+- **Entrada desde la web acotada**: los usuarios anónimos no tienen acceso a ninguna tabla. Solo pueden ejecutar cinco funciones `security definer`: `check_discount_code` (dice si un código vale, sin revelar el %), `active_announcement` (devuelve el anuncio activo), `submit_lead` (valida, resuelve el código de descuento, descarta bots con un honeypot y limita a 20 solicitudes por hora), `track_view` (3000 visitas por hora) y `track_service` (6000 servicios vistos por hora).
 - **Adjuntos en un bucket privado** de Storage, con políticas por usuario y límite de 20 MB por fichero.
 - **Token de GitHub** guardado en `profiles`, legible solo por su dueño; la app no lo muestra una vez guardado.
 - **Webhook de solicitudes** autenticado con un secreto compartido.
@@ -134,18 +134,19 @@ Postgres en Supabase. Todas las tablas tienen RLS activado.
 | `discount_codes` | Códigos de descuento sin fecha. `submit_lead` guarda en `leads` el código y su % (0 si no era válido) |
 | `push_subscriptions` | Dispositivos con los avisos activados |
 | `page_views` | Visitas de la web, sin IP ni identificadores |
+| `service_views` | Servicios vistos en la web, aparte de las visitas |
 | `profiles` | Foto, firma y token de GitHub del usuario |
 
-Funciones principales: `submit_lead` y `track_view` (entrada desde la web, ejecutables por `anon`), `page_views_stats` y `admin_db_size` (Panel de control), `attachments_total_size` (cuota de almacenamiento) y varias de validación de los campos `jsonb`.
+Funciones principales: `submit_lead`, `track_view` y `track_service` (entrada desde la web, ejecutables por `anon`), `page_views_stats`, `service_views_stats` y `admin_db_size` (Panel de control), `attachments_total_size` (cuota de almacenamiento) y varias de validación de los campos `jsonb`.
 
-`schema.sql` contiene el esquema hasta la migración 007; las migraciones `008` a `023` se aplican después, a mano, en el SQL Editor.
+`schema.sql` contiene el esquema hasta la migración 007; las migraciones `008` a `024` se aplican después, a mano, en el SQL Editor.
 
 ## Puesta en marcha
 
 ### 1. Configurar Supabase (una sola vez)
 
 1. Crea un proyecto en [supabase.com](https://supabase.com) (vale el plan gratuito).
-2. **SQL Editor** → ejecuta [`supabase/schema.sql`](supabase/schema.sql) y después, en orden, las migraciones `008` a `023` de [`supabase/migrations/`](supabase/migrations). Si la base de datos ya existía, ejecuta solo las migraciones que falten.
+2. **SQL Editor** → ejecuta [`supabase/schema.sql`](supabase/schema.sql) y después, en orden, las migraciones `008` a `024` de [`supabase/migrations/`](supabase/migrations). Si la base de datos ya existía, ejecuta solo las migraciones que falten.
 3. **Authentication → Sign In / Providers** → desactiva *Allow new users to sign up*.
 4. **Authentication → Users → Add user** → crea tu usuario (email y contraseña). Son tus credenciales de acceso.
 5. **Project Settings → API** → copia la *Project URL* y la *anon public key*.
@@ -218,9 +219,11 @@ Si se cambian las claves VAPID, cada dispositivo debe volver a activar los aviso
 
 ## Visitas de la web
 
-La web llama a `rpc/track_view` una vez por página vista, sin cookies ni datos personales. No cuenta en desarrollo, en navegadores automatizados ni con *Do Not Track*.
+La web llama a `rpc/track_view` una vez por página cargada (la de entrada: al recorrerla no se vuelve a contar), sin cookies ni datos personales. No cuenta en desarrollo, en navegadores automatizados ni con *Do Not Track*.
 
 Cada visita guarda la ruta, la hora y categorías agregadas: país (cabecera `cf-ipcountry`, sin guardar la IP), dominio de origen, tipo de dispositivo, navegador e idioma. El panel de control las muestra con el reparto por hora y día de la semana, la comparación con el periodo anterior y la conversión a solicitudes.
+
+Aparte, la web llama a `rpc/track_service` cuando alguien se detiene dos segundos en un servicio, una vez por servicio y carga. Sale en «Servicios más vistos», con el mismo periodo y filtros, y no suma al total de visitas.
 
 ## Marca
 

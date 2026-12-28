@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LABELS, fillDays, fillHours, fillWeekdays, flag, riskLevel, sumLast, toggleFilter, trend, updatedText, withData } from './admin'
+import { LABELS, fillDays, fillHours, fillWeekdays, flag, riskLevel, sumLast, todayFilters, toggleFilter, trend, updatedText, withData } from './admin'
 
 describe('fillDays', () => {
   it('rellena con 0 los días sin visitas y acaba hoy', () => {
@@ -45,6 +45,8 @@ describe('métricas de visitas', () => {
     expect(LABELS.referrer('')).toBe('Directo')
     expect(LABELS.dow('1')).toBe('Lun')
     expect(LABELS.device('movil')).toBe('Móvil')
+    expect(LABELS.service('carta')).toBe('Carta digital con QR')
+    expect(LABELS.service('nuevo')).toBe('nuevo')
   })
   it('withData quita las visitas sin dato', () => {
     expect(withData([{ key: '', views: 9 }, { key: 'ES', views: 2 }])).toEqual([{ key: 'ES', views: 2 }])
@@ -55,6 +57,10 @@ describe('métricas de visitas', () => {
     expect(toggleFilter({ country: 'ES', hour: '9' }, 'country', 'ES')).toEqual({ hour: '9' })
     expect(toggleFilter({}, 'referrer', '')).toEqual({ referrer: '' })
     expect(toggleFilter({ referrer: '' }, 'referrer', '')).toEqual({})
+  })
+  it('todayFilters limita al día de la semana actual (domingo = 7) y conserva el resto', () => {
+    expect(todayFilters({ country: 'ES' }, new Date(2026, 11, 28))).toEqual({ country: 'ES', dow: '1' })
+    expect(todayFilters({}, new Date(2026, 11, 27))).toEqual({ dow: '7' })
   })
   it('updatedText: hoy, ayer u otro día', () => {
     const now = new Date(2027, 0, 1, 12, 0)

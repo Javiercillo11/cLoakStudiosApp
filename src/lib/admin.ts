@@ -37,15 +37,49 @@ export interface ViewStats {
   by_weekday: { dow: number; views: number }[]
   prev_total: number
   leads: number
+  /** Servicios en los que se detienen (aparte de las visitas). Desde la migración 024: null si aún no se ha ejecutado */
+  services: Breakdown | null
 }
 
 /** Quita del reparto las visitas sin ese dato */
 export const withData = (b: Breakdown) => b.filter((x) => x.key !== '')
 const sumViews = (b: Breakdown) => b.reduce((s, x) => s + Number(x.views), 0)
 
+/** Periodo "Hoy": el día natural, no las últimas 24 horas */
+export const TODAY = 1
+
+/** Las últimas 24 horas que caen en el día de la semana actual son justo las visitas de hoy */
+export const todayFilters = (f: ViewFilters, now = new Date()): ViewFilters => ({ ...f, dow: String(now.getDay() || 7) })
+
+/** Solicitudes desde las 00:00 (la función de estadísticas solo sabe contar las últimas 24 horas) */
+async function countLeadsToday(): Promise<number> {
+  const now = new Date()
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const { count, error } = await supabase.from('leads').select('id', { count: 'exact', head: true }).gte('created_at', midnight.toISOString())
+  if (error) throw new Error(error.message)
+  return count ?? 0
+}
+
 export async function fetchViewStats(days = 30, filters: ViewFilters = {}): Promise<ViewStats> {
+  if (days !== TODAY) return fetchStats(days, filters)
+  const [stats, leads] = await Promise.all([fetchStats(TODAY, todayFilters(filters)), countLeadsToday()])
+  // El periodo anterior no es comparable: queda recortado por el filtro del día
+  return { ...stats, leads, prev_total: 0 }
+}
+
+async function fetchServices(days: number, filters: ViewFilters): Promise<Breakdown | null> {
+  const { data, error } = await supabase.rpc('service_views_stats', { p_days: days, p_filters: filters })
+  if (error?.code === 'PGRST202') return null // la función no existe: falta la migración 024
+  if (error) throw new Error(error.message)
+  return (data ?? []) as Breakdown
+}
+
+async function fetchStats(days: number, filters: ViewFilters): Promise<ViewStats> {
   // Sin filtros no se envía p_filters: así funciona también antes de ejecutar la migración 016
-  const { data, error } = await supabase.rpc('page_views_stats', hasFilters(filters) ? { p_days: days, p_filters: filters } : { p_days: days })
+  const [{ data, error }, services] = await Promise.all([
+    supabase.rpc('page_views_stats', hasFilters(filters) ? { p_days: days, p_filters: filters } : { p_days: days }),
+    fetchServices(days, filters),
+  ])
   if (error) throw new Error(error.message)
   const d = (data ?? {}) as Partial<ViewStats>
   const country = d.by_country ? withData(d.by_country) : null
@@ -61,7 +95,7 @@ export async function fetchViewStats(days = 30, filters: ViewFilters = {}): Prom
       browser: sumViews(browser), lang: sumViews(lang),
     },
     by_hour: d.by_hour ?? [], by_weekday: d.by_weekday ?? [],
-    prev_total: Number(d.prev_total ?? 0), leads: Number(d.leads ?? 0),
+    prev_total: Number(d.prev_total ?? 0), leads: Number(d.leads ?? 0), services,
   }
 }
 
@@ -129,6 +163,11 @@ const safe = (fn: () => string | undefined, fallback: string) => { try { return 
 const DEVICE: Record<string, string> = { movil: 'Móvil', tablet: 'Tablet', escritorio: 'Escritorio' }
 const BROWSER: Record<string, string> = { chrome: 'Chrome', safari: 'Safari', firefox: 'Firefox', edge: 'Edge', opera: 'Opera', samsung: 'Samsung Internet', otro: 'Otro' }
 
+/** Los id de cLoakStudiosWeb (src/data/services.ts). Uno nuevo se cuenta igual y sale con su id hasta añadirlo aquí. */
+const SERVICE: Record<string, string> = {
+  web: 'Páginas web', gestion: 'App para tu negocio', carta: 'Carta digital con QR', portfolio: 'Portfolio en tarjetas NFC', resenas: 'Placas NFC para reseñas',
+}
+
 /** Texto legible de cada categoría. En el origen, la clave vacía es una visita directa. */
 export const LABELS = {
   country: (k: string) => (k ? `${flag(k)} ${safe(() => regionNames?.of(k), k)}`.trim() : ''),
@@ -137,6 +176,7 @@ export const LABELS = {
   browser: (k: string) => (k ? (BROWSER[k] ?? k) : ''),
   lang: (k: string) => (k ? cap(safe(() => langNames?.of(k), k)) : ''),
   path: (k: string) => k,
+  service: (k: string) => SERVICE[k] ?? k,
   dow: (k: string) => WEEKDAYS[Number(k) - 1] ?? k,
   hour: (k: string) => `${k} h`,
 }

@@ -6,9 +6,9 @@ import { Kpi } from '../components/Kpi'
 import { StateMessage } from '../components/StateMessage'
 import { UsageBar } from '../components/UsageBar'
 import { STORAGE_QUOTA_BYTES, STORAGE_WARN_RATIO, storageUsedBytes } from '../lib/attachments'
-import { DB_QUOTA_BYTES, LABELS, PAUSE_AFTER_DAYS, fetchDbSize, fetchViewStats, fillDays, fillHours, fillWeekdays, hasFilters, riskLevel, sumLast, toggleFilter, trend, updatedText, type Breakdown, type Risk, type ViewFilterKey, type ViewFilters, type ViewStats } from '../lib/admin'
+import { DB_QUOTA_BYTES, LABELS, PAUSE_AFTER_DAYS, TODAY, fetchDbSize, fetchViewStats, fillDays, fillHours, fillWeekdays, hasFilters, riskLevel, sumLast, toggleFilter, trend, updatedText, type Breakdown, type Risk, type ViewFilterKey, type ViewFilters, type ViewStats } from '../lib/admin'
 
-const PERIODS = [7, 30, 90]
+const PERIODS = [TODAY, 7, 30, 90]
 const FILTER_NAME: Record<ViewFilterKey, string> = {
   country: 'País', referrer: 'Origen', device: 'Dispositivo', browser: 'Navegador', lang: 'Idioma', path: 'Página', dow: 'Día', hour: 'Hora',
 }
@@ -33,10 +33,10 @@ const TOOLTIP = {
   itemStyle: { color: '#F4F4F5' },
 }
 
-/** Lista con barras proporcionales: páginas, países, origen, dispositivo… Pulsar una fila filtra por ella. */
+/** Lista con barras proporcionales: páginas, países, origen, dispositivo… Con onPick, pulsar una fila filtra por ella. */
 function Bars({ title, rows, total, mono, selected, onPick }: {
   title: string; rows: { key: string; label: string; views: number }[]; total?: number; mono?: boolean
-  selected?: string; onPick: (key: string) => void
+  selected?: string; onPick?: (key: string) => void
 }) {
   const max = Math.max(1, ...rows.map((r) => r.views))
   return (
@@ -44,23 +44,32 @@ function Bars({ title, rows, total, mono, selected, onPick }: {
       <h3 className="eyebrow mb-3">{title}</h3>
       {rows.length === 0 ? <p className="text-sm text-muted">Sin datos.</p> : (
         <ul className="-mx-2 flex flex-col">
-          {rows.map((r) => (
-            <li key={r.key}>
-              <button type="button" onClick={() => onPick(r.key)} aria-pressed={selected === r.key}
-                title={selected === r.key ? 'Quitar filtro' : `Filtrar por ${r.label}`}
-                className={`block w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 ${selected === r.key ? 'bg-violet/10' : ''}`}>
-              <span className="mb-1 flex justify-between gap-3">
-                <span className={`min-w-0 truncate text-xs text-ghost ${mono ? 'font-mono' : ''}`}>{r.label}</span>
-                <span className="shrink-0 font-mono text-xs text-muted">
-                  {nf.format(r.views)}{total ? ` · ${Math.round((r.views / total) * 100)} %` : ''}
+          {rows.map((r) => {
+            const content = (
+              <>
+                <span className="mb-1 flex justify-between gap-3">
+                  <span className={`min-w-0 truncate text-xs text-ghost ${mono ? 'font-mono' : ''}`}>{r.label}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted">
+                    {nf.format(r.views)}{total ? ` · ${Math.round((r.views / total) * 100)} %` : ''}
+                  </span>
                 </span>
-              </span>
-              <span className="block h-1 overflow-hidden rounded-full bg-white/5">
-                <span className="block h-full rounded-full bg-violet/70" style={{ width: `${(r.views / max) * 100}%` }} />
-              </span>
-              </button>
-            </li>
-          ))}
+                <span className="block h-1 overflow-hidden rounded-full bg-white/5">
+                  <span className="block h-full rounded-full bg-violet/70" style={{ width: `${(r.views / max) * 100}%` }} />
+                </span>
+              </>
+            )
+            return (
+              <li key={r.key}>
+                {onPick ? (
+                  <button type="button" onClick={() => onPick(r.key)} aria-pressed={selected === r.key}
+                    title={selected === r.key ? 'Quitar filtro' : `Filtrar por ${r.label}`}
+                    className={`block w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 ${selected === r.key ? 'bg-violet/10' : ''}`}>
+                    {content}
+                  </button>
+                ) : <div className="px-2 py-1.5">{content}</div>}
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>
@@ -70,14 +79,14 @@ function Bars({ title, rows, total, mono, selected, onPick }: {
 const rowsOf = (b: Breakdown, label: (k: string) => string) => b.map((x) => ({ key: x.key, label: label(x.key), views: Number(x.views) }))
 
 /** Barras pequeñas para el reparto por hora y por día de la semana. Pulsar una columna filtra por ella. */
-function MiniBars({ title, data, xKey, idKey, tick, selected, onPick }: {
+function MiniBars({ title, data, xKey, idKey, tick, selected, onPick, height = 'h-36' }: {
   title: string; data: Record<string, number | string>[]; xKey: string; idKey: string; tick?: (v: number | string) => string
-  selected?: string; onPick: (key: string) => void
+  selected?: string; onPick: (key: string) => void; height?: string
 }) {
   return (
     <div className="min-w-0">
       <h3 className="eyebrow mb-3">{title}</h3>
-      <div className="h-36" role="img" aria-label={`${title}: ${data.filter((d) => Number(d.views) > 0).map((d) => `${tick ? tick(d[xKey]) : d[xKey]} ${d.views}`).join(', ')}`}>
+      <div className={height} role="img" aria-label={`${title}: ${data.filter((d) => Number(d.views) > 0).map((d) => `${tick ? tick(d[xKey]) : d[xKey]} ${d.views}`).join(', ')}`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: -28, bottom: 0 }} className="cursor-pointer"
             onClick={(s) => {
@@ -165,12 +174,22 @@ export function Admin() {
   }, [loadViews])
 
   const pick = (key: ViewFilterKey) => (value: string) => setFilters((f) => toggleFilter(f, key, value))
+  const pickPeriod = (n: number) => {
+    setDays(n)
+    // "Hoy" es un solo día: un filtro por día de la semana no tendría sentido
+    if (n === TODAY) setFilters(({ dow: _dow, ...rest }) => rest)
+  }
+  const isToday = shownDays === TODAY
   const active = Object.entries(filters) as [ViewFilterKey, string][]
   const filtered = hasFilters(filters)
 
   const series = useMemo(() => (views ? fillDays(views.by_day, shownDays) : []), [views, shownDays])
   const hours = useMemo(() => (views ? fillHours(views.by_hour) : []), [views])
   const weekdays = useMemo(() => (views ? fillWeekdays(views.by_weekday) : []), [views])
+  const hourBars = (height?: string) => (
+    <MiniBars title="Hora del día (hora peninsular)" data={hours} xKey="hour" idKey="hour" height={height}
+      selected={filters.hour} onPick={pick('hour')} tick={(h) => `${h} h`} />
+  )
   const change = views ? trend(views.total, views.prev_total) : null
   const risk = riskLevel({
     dbRatio: db === null ? null : db / DB_QUOTA_BYTES,
@@ -234,9 +253,9 @@ export function Admin() {
             </h2>
             <div className="flex rounded-control border border-white/10 p-1" role="group" aria-label="Periodo">
               {PERIODS.map((n) => (
-                <button key={n} type="button" onClick={() => setDays(n)} aria-pressed={days === n}
+                <button key={n} type="button" onClick={() => pickPeriod(n)} aria-pressed={days === n}
                   className={`min-h-8 rounded-lg px-3 text-sm transition-colors ${days === n ? 'bg-violet/15 text-ghost' : 'text-muted hover:text-ghost'}`}>
-                  {n} días
+                  {n === TODAY ? 'Hoy' : `${n} días`}
                 </button>
               ))}
             </div>
@@ -261,10 +280,12 @@ export function Admin() {
           ) : (
             <div className={`transition-opacity ${viewsLoading ? 'opacity-60' : ''}`} aria-busy={viewsLoading}>
               <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-                <Kpi label="Hoy" value={nf.format(sumLast(series, 1))} />
+                <Kpi label="Hoy" value={nf.format(isToday ? views.total : sumLast(series, 1))} />
                 {shownDays > 7 && <Kpi label="7 días" value={nf.format(sumLast(series, 7))} />}
-                <Kpi label={`${shownDays} días`} value={nf.format(views.total)}
-                  hint={change === null ? undefined : `${change > 0 ? '+' : ''}${change} % frente a los ${shownDays} anteriores`} />
+                {!isToday && (
+                  <Kpi label={`${shownDays} días`} value={nf.format(views.total)}
+                    hint={change === null ? undefined : `${change > 0 ? '+' : ''}${change} % frente a los ${shownDays} anteriores`} />
+                )}
                 {!filtered && views.by_country !== null && (
                   <Kpi label="Solicitudes" value={nf.format(views.leads)}
                     hint={views.total > 0 ? `${((views.leads / views.total) * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} % de las visitas` : undefined} />
@@ -273,7 +294,9 @@ export function Admin() {
               </div>
 
               {views.total === 0 && filtered ? (
-                <p className="text-sm text-muted">Ninguna visita cumple estos filtros en los últimos {shownDays} días.</p>
+                <p className="text-sm text-muted">Ninguna visita cumple estos filtros {isToday ? 'hoy' : `en los últimos ${shownDays} días`}.</p>
+              ) : views.total === 0 && isToday && views.last_view ? (
+                <p className="text-sm text-muted">Hoy todavía no ha habido visitas.</p>
               ) : views.total === 0 ? (
                 <p className="text-sm text-muted">
                   Todavía no hay visitas registradas. Se empiezan a contar en cuanto la web publique el contador
@@ -281,6 +304,9 @@ export function Admin() {
                 </p>
               ) : (
                 <div className="grid gap-6 lg:grid-cols-3">
+                  {isToday ? (
+                    <div className="lg:col-span-2">{hourBars('h-48')}</div>
+                  ) : (
                   <div className="h-56 lg:col-span-2" role="img"
                     aria-label={`Visitas por día: ${series.filter((x) => x.views).map((x) => `${shortDay(x.day)} ${x.views}`).join(', ')}`}>
                     <ResponsiveContainer width="100%" height="100%">
@@ -307,7 +333,17 @@ export function Admin() {
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
-                  <Bars title="Páginas más vistas" mono selected={filters.path} onPick={pick('path')} rows={views.top.map((t) => ({ key: t.path, label: t.path, views: t.views }))} />
+                  )}
+                  <div className="flex min-w-0 flex-col gap-6">
+                    <Bars title="Páginas de entrada" mono selected={filters.path} onPick={pick('path')} rows={views.top.map((t) => ({ key: t.path, label: t.path, views: t.views }))} />
+                    {views.services === null ? (
+                      <p className="text-sm text-muted">
+                        Para ver los servicios más vistos, ejecuta
+                        <code className="mx-1 font-mono text-xs text-ghost">supabase/migrations/024_service_views.sql</code>
+                        en Supabase.
+                      </p>
+                    ) : <Bars title="Servicios más vistos" rows={rowsOf(views.services, LABELS.service)} />}
+                  </div>
                 </div>
               )}
 
@@ -326,12 +362,13 @@ export function Admin() {
                     <Bars title="Dispositivo" total={views.known.device} selected={filters.device} onPick={pick('device')} rows={rowsOf(views.by_device, LABELS.device)} />
                     <Bars title="Navegador" total={views.known.browser} selected={filters.browser} onPick={pick('browser')} rows={rowsOf(views.by_browser, LABELS.browser)} />
                     <Bars title="Idioma del navegador" total={views.known.lang} selected={filters.lang} onPick={pick('lang')} rows={rowsOf(views.by_lang, LABELS.lang)} />
-                    <MiniBars title="Día de la semana" data={weekdays} xKey="label" idKey="dow" selected={filters.dow} onPick={pick('dow')} />
+                    {!isToday && <MiniBars title="Día de la semana" data={weekdays} xKey="label" idKey="dow" selected={filters.dow} onPick={pick('dow')} />}
                   </div>
-                  <MiniBars title="Hora del día (hora peninsular)" data={hours} xKey="hour" idKey="hour" selected={filters.hour} onPick={pick('hour')} tick={(h) => `${h} h`} />
+                  {!isToday && hourBars()}
                   <p className="text-xs text-muted">
                     Sin cookies, IP ni identificadores: solo categorías agregadas. Los porcentajes se calculan sobre las
-                    visitas que tienen ese dato.
+                    visitas que tienen ese dato. Un servicio cuenta cuando alguien se detiene en él, una vez por visita, y no
+                    suma al total de visitas.
                   </p>
                 </div>
               ))}
